@@ -7,6 +7,7 @@ const Layer = require("./Layer");
 const LayerCuringTime = require("./LayerCuringTime");
 const RFI = require("./RFI");
 const Approval = require("./Approval");
+const ApprovalRevocation = require("./ApprovalRevocation");
 const MonthlyPlan = require("./MonthlyPlan");
 const AuditLog = require("./AuditLog");
 
@@ -75,6 +76,17 @@ RFI.hasMany(Approval, {
 
 Approval.belongsTo(RFI, {
     foreignKey: "rfiId"
+});
+
+Approval.hasOne(ApprovalRevocation, {
+    as: "revocation",
+    foreignKey: "approvalId",
+    onDelete: "RESTRICT"
+});
+
+User.hasMany(ApprovalRevocation, {
+    foreignKey: "engineerId",
+    onDelete: "RESTRICT"
 });
 
 // Engineer and Approval
@@ -152,6 +164,7 @@ module.exports = {
     LayerCuringTime,
     RFI,
     Approval,
+    ApprovalRevocation,
     MonthlyPlan,
     AuditLog
 };
