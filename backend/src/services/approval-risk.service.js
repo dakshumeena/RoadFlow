@@ -1,6 +1,6 @@
 const { Op } = require("sequelize");
 const { Approval, ApprovalRevocation, Layer, RFI } = require("../models");
-const { getApprovedIntervals, getMissingIntervals, hasOverlap } = require("./chainage.service");
+const { getApprovedIntervals, getMissingIntervals, hasOverlap, mergeIntervals } = require("./chainage.service");
 
 async function markRFIRisks(rfis) {
     if (!rfis.length) return [];
@@ -40,19 +40,7 @@ async function markRFIRisks(rfis) {
     }));
 
     return Promise.all(rfis.map(async rfi => {
-        const value = rfi.toJSON?.() ?? rfi;
-        if (rfi.status === "DRAFT") {
-            const previous = previousLayers.get(rfi.layerId);
-            const ranges = previous ? getMissingIntervals(rfi.startChainage, rfi.endChainage,
-                await approvedCoverage(rfi.packageId, previous.id)) : [];
-            return {
-                ...value,
-                atRisk: false,
-                riskRanges: [],
-                missingPreviousLayer: ranges.length ? { name: previous.name, ranges } : null
-            };
-        }
-        const riskRanges = affected.filter(item =>
+        const riskRanges = mergeIntervals(affected.filter(item =>
             item.packageId === rfi.packageId &&
             item.sequence < sequence.get(rfi.layerId)
         ).flatMap(item => item.ranges)
@@ -60,8 +48,14 @@ async function markRFIRisks(rfis) {
             .map(range => ({
                 startChainage: Math.max(rfi.startChainage, range.startChainage),
                 endChainage: Math.min(rfi.endChainage, range.endChainage)
-            }));
-        return { ...value, atRisk: riskRanges.length > 0, riskRanges };
+            })));
+        const value = { ...(rfi.toJSON?.() ?? rfi), atRisk: riskRanges.length > 0, riskRanges };
+        if (rfi.status !== "DRAFT") return value;
+
+        const previous = previousLayers.get(rfi.layerId);
+        const ranges = previous ? getMissingIntervals(rfi.startChainage, rfi.endChainage,
+            await approvedCoverage(rfi.packageId, previous.id)) : [];
+        return { ...value, missingPreviousLayer: ranges.length ? { name: previous.name, ranges } : null };
     }));
 }
 
