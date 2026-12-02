@@ -40,11 +40,6 @@ const authenticate = async (req, res, next) => {
         }
 
         req.user = user;
-console.log("Authentication successful:", {
-    url: req.originalUrl,
-    userId: req.user.id,
-    role: req.user.role
-});
         next();
 
     } catch (error) {
