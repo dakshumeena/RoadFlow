@@ -4,8 +4,10 @@ const {
     PackageMember,
     Layer,
     User,
-    Approval
+    Approval,
+    ApprovalRevocation
 } = require("../models");
+const { markRFIRisks } = require("../services/approval-risk.service");
 const {
     createRevisionDrafts
 } = require("../services/revision.service");
@@ -20,6 +22,7 @@ const {
 
 const {
     validateChainage,
+    validateMinimumRFILength,
     validatePreviousLayer,
     validateOverlap
 } = require("../services/chainage.service");
@@ -50,15 +53,6 @@ const logRFI = async (
         transaction
     });
 };
-const validateMinimumRFILength = (startChainage, endChainage) => {
-    if (endChainage - startChainage < 100) {
-        throw createError(
-            "RFI stretch must be at least 100 metres",
-            400
-        );
-    }
-};
-
 const createRFI = async (req, res) => {
     try {
         const {
@@ -128,7 +122,6 @@ const createRFI = async (req, res) => {
         }
 
         // 6. Check package chainage boundaries
-        validateMinimumRFILength(startChainage, endChainage);
         if (
             startChainage < pkg.startChainage ||
             endChainage > pkg.endChainage
@@ -140,6 +133,15 @@ const createRFI = async (req, res) => {
 
         const rfi = await sequelize.transaction(
     async (transaction) => {
+
+        // Serialize the short-gap check with approval and revocation changes.
+        await Package.findByPk(packageId, { transaction, lock: transaction.LOCK.UPDATE });
+        try {
+            await validateMinimumRFILength({ packageId, layerId, startChainage, endChainage }, transaction);
+        } catch (error) {
+            if (error.name.startsWith("Sequelize")) throw error;
+            throw createError(error.message);
+        }
 
         const newRFI = await RFI.create({
             packageId,
@@ -236,7 +238,7 @@ const getAllRFIs = async (req, res) => {
         return res.status(200).json({
             message: "RFIs fetched successfully",
             count: rfis.length,
-            rfis
+            rfis: await markRFIRisks(rfis)
         });
 
     } catch (error) {
@@ -322,7 +324,7 @@ const getRFIById = async (req, res) => {
         // 5. Return RFI details
         return res.status(200).json({
             message: "RFI fetched successfully",
-            rfi
+            rfi: (await markRFIRisks([rfi]))[0]
         });
 
     } catch (error) {
@@ -407,14 +409,10 @@ const updateRFI = async (req, res) => {
         pkg
     );
 
-    if (rfi.parentRfiId === null) {
-        validateMinimumRFILength(
-            startChainage,
-            endChainage
-        );
-    }
+    await validateMinimumRFILength({ packageId: rfi.packageId, layerId, startChainage, endChainage }, transaction);
 
 } catch (error) {
+    if (error.name.startsWith("Sequelize")) throw error;
     throw createError(error.message);
 }
 
@@ -514,12 +512,7 @@ const submitRFI = async (req, res) => {
                         rfi.endChainage,
                         pkg
                     );
-if (rfi.parentRfiId === null) {
-    validateMinimumRFILength(
-        rfi.startChainage,
-        rfi.endChainage
-    );
-}
+                    await validateMinimumRFILength(rfi, transaction);
                     await validatePreviousLayer(
                         rfi,
                         transaction,
@@ -982,6 +975,7 @@ const getRFIApprovals = async (req, res) => {
             where: {
                 rfiId: rfi.id
             },
+            include: [{ model: ApprovalRevocation, as: "revocation" }],
             order: [["startChainage", "ASC"]]
         });
 
@@ -991,6 +985,46 @@ const getRFIApprovals = async (req, res) => {
             approvals
         });
 
+    } catch (error) {
+        return handleRFIError(res, error);
+    }
+};
+const revokeApproval = async (req, res) => {
+    try {
+        const reason = typeof req.body?.reason === "string" ? req.body.reason.trim() : "";
+        if (!reason || reason.length > 2000) {
+            throw createError("Enter a revocation reason of up to 2000 characters");
+        }
+
+        const revocation = await withRFITransaction(req.params.id, async (rfi, pkg, transaction) => {
+            await checkMembership(pkg.id, req.user.id, transaction);
+            const approval = await Approval.findOne({
+                where: { id: req.params.approvalId, rfiId: rfi.id },
+                transaction,
+                lock: transaction.LOCK.UPDATE
+            });
+            if (!approval) throw createError("Approval not found", 404);
+            if (approval.status !== "APPROVED") throw createError("Only approved stretches can be revoked", 409);
+            if (await ApprovalRevocation.findByPk(approval.id, { transaction, lock: transaction.LOCK.UPDATE })) {
+                throw createError("Approval has already been revoked", 409);
+            }
+            const record = await ApprovalRevocation.create({
+                approvalId: approval.id,
+                engineerId: req.user.id,
+                reason
+            }, { transaction });
+            await createAuditLog({
+                userId: req.user.id,
+                action: "REVOKE_APPROVAL",
+                entityType: "RFI",
+                entityId: rfi.id,
+                oldValue: approval.toJSON(),
+                newValue: { ...approval.toJSON(), revocation: record.toJSON() },
+                transaction
+            });
+            return record;
+        });
+        return res.status(201).json({ message: "Approval revoked", revocation });
     } catch (error) {
         return handleRFIError(res, error);
     }
@@ -1121,6 +1155,7 @@ module.exports = {
     completeInspection,
     approveRFI,
     getRFIApprovals,
+    revokeApproval,
     generateRevisions,
     getRFIRevisions
 };
