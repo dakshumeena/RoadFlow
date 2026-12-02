@@ -3,6 +3,7 @@ const { Op } = require("sequelize");
 const {
     RFI,
     Layer,
+    LayerCuringTime,
     Approval
 } = require("../models");
 
@@ -162,7 +163,8 @@ const getApprovedIntervals = async (
 // Check previous layer approval
 const validatePreviousLayer = async (
     rfi,
-    transaction
+    transaction,
+    { enforceCuring = false } = {}
 ) => {
     const layer = await Layer.findByPk(rfi.layerId, {
         transaction
@@ -209,6 +211,29 @@ const validatePreviousLayer = async (
 
         throw new Error(
             `Previous layer ${previousLayer.name} is not fully approved for this chainage. Missing chainage intervals: ${missingRanges}`
+        );
+    }
+
+    if (!enforceCuring) return;
+
+    const rule = await LayerCuringTime.findByPk(previousLayer.id, { transaction });
+    if (!rule?.hours) return;
+
+    const cutoff = Date.now() - rule.hours * 60 * 60 * 1000;
+    const curedApprovals = approvals.filter(approval =>
+        new Date(approval.createdAt).getTime() <= cutoff
+    );
+    const curingRanges = getMissingIntervals(
+        rfi.startChainage,
+        rfi.endChainage,
+        curedApprovals
+    );
+    if (curingRanges.length) {
+        const ranges = curingRanges.map(({ startChainage, endChainage }) =>
+            `${startChainage} to ${endChainage}`
+        ).join(", ");
+        throw new Error(
+            `${previousLayer.name} requires ${rule.hours} hours of curing after approval. Still curing: ${ranges}.`
         );
     }
 };
