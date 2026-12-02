@@ -1,4 +1,5 @@
 const { Op } = require("sequelize");
+const { markRFIRisks } = require("./approval-risk.service");
 
 const {
     Package,
@@ -6,6 +7,7 @@ const {
     Layer,
     RFI,
     Approval,
+    ApprovalRevocation,
     MonthlyPlan
 } = require("../models");
 
@@ -140,7 +142,7 @@ const subtractIntervals = (source, exclusions) => {
     return result;
 };
 
-const loadPackageData = async (pkg, user) => {
+const loadPackageData = async (pkg, user, cutoff = new Date()) => {
     const rfis = await RFI.findAll({
         where: getRFIWhere(user, [pkg.id]),
         raw: true
@@ -152,7 +154,9 @@ const loadPackageData = async (pkg, user) => {
                 [Op.in]: rfis.map(rfi => rfi.id)
             }
         },
-        raw: true
+        include: [{ model: ApprovalRevocation, as: "revocation", attributes: ["createdAt"] }],
+        raw: true,
+        nest: true
     });
 
     const plans = await MonthlyPlan.findAll({
@@ -177,7 +181,9 @@ const loadPackageData = async (pkg, user) => {
 
     return {
         rfis,
-        approvals: approvalData,
+        approvals: approvalData.filter(approval => !approval.revocation?.createdAt ||
+            new Date(approval.revocation.createdAt) > cutoff),
+        approvalHistory: approvalData,
         plans,
         layers
     };
@@ -386,7 +392,7 @@ const getMonthlyProgress = async (
         pkg.endDate
     );
 
-    const actualMonths = data.approvals
+    const actualMonths = data.approvalHistory
         .filter(a => a.status === "APPROVED")
         .map(a => new Date(a.createdAt)
             .toISOString().slice(0, 7));
@@ -405,7 +411,7 @@ const getMonthlyProgress = async (
         let cumulativePlanned = 0;
         let previousActual = 0;
 
-        const approved = data.approvals.filter(
+        const approved = data.approvalHistory.filter(
             approval =>
                 approval.layerId === layer.id &&
                 approval.status === "APPROVED"
@@ -431,7 +437,9 @@ const getMonthlyProgress = async (
                 approved.filter(approval =>
                     new Date(approval.createdAt)
                         .toISOString()
-                        .slice(0, 7) <= month
+                        .slice(0, 7) <= month &&
+                    (!approval.revocation?.createdAt ||
+                        new Date(approval.revocation.createdAt).toISOString().slice(0, 7) > month)
                 )
             );
 
@@ -575,6 +583,7 @@ const getChainageStrip = async (
     layerId
 ) => {
     const data = await loadPackageData(pkg, user);
+    const rfis = await markRFIRisks(data.rfis);
 
     const layers = layerId
         ? data.layers.filter(
@@ -590,6 +599,9 @@ const getChainageStrip = async (
         const approvals = data.approvals.filter(
             approval => approval.layerId === layer.id
         );
+        const revoked = data.approvalHistory.filter(
+            approval => approval.layerId === layer.id && approval.revocation?.createdAt
+        );
 
         const activeRFIs = data.rfis.filter(rfi =>
             rfi.layerId === layer.id &&
@@ -597,12 +609,16 @@ const getChainageStrip = async (
                 .includes(rfi.status)
         );
 
+        const riskRanges = mergeIntervals(rfis.filter(rfi => rfi.layerId === layer.id)
+            .flatMap(rfi => rfi.riskRanges));
+        const waitingRanges = mergeIntervals(rfis.filter(rfi => rfi.layerId === layer.id)
+            .flatMap(rfi => rfi.missingPreviousLayer?.ranges ?? []));
         const points = new Set([
             pkg.startChainage,
             pkg.endChainage
         ]);
 
-        for (const item of [...approvals, ...activeRFIs]) {
+        for (const item of [...approvals, ...activeRFIs, ...revoked, ...riskRanges, ...waitingRanges]) {
             points.add(Math.max(
                 pkg.startChainage,
                 Math.min(pkg.endChainage, item.startChainage)
@@ -659,6 +675,12 @@ const getChainageStrip = async (
             } else if (rejected) {
                 status = "REJECTED";
                 rfiId = rejected.rfiId;
+            } else {
+                const revokedApproval = revoked.find(covers);
+                if (revokedApproval) {
+                    status = "REVOKED";
+                    rfiId = revokedApproval.rfiId;
+                }
             }
 
             segments.push({
@@ -666,6 +688,8 @@ const getChainageStrip = async (
                 endChainage: end,
                 length: end - start,
                 status,
+                atRisk: riskRanges.some(covers),
+                waitingForApproval: status === "DRAFT" && waitingRanges.some(covers),
                 rfiId
             });
         }
@@ -776,7 +800,7 @@ const getHistoricalProgress = async (pkg, user, date) => {
         throw createError("Future dates are not allowed", 400);
     }
 
-    const data = await loadPackageData(pkg, user);
+    const data = await loadPackageData(pkg, user, new Date(date + "T23:59:59.999Z"));
 
     const totalLength =
         pkg.endChainage - pkg.startChainage;
