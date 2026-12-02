@@ -133,14 +133,14 @@ export default function Plans() {
       />
 
       {canManage && (
-        <>
+        <div className="grid gap-5 xl:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
           {/* Save monthly target */}
-          <section className="rounded-xl border border-slate-200 bg-white p-6">
+          <section className="panel">
             <div className="mb-5">
               <h2 className="flex items-center gap-2 text-lg font-semibold text-slate-900">
                 <CalendarDays
                   size={21}
-                  className="text-blue-600"
+                  className="text-stone-600"
                 />
                 Save Monthly Target
               </h2>
@@ -192,12 +192,12 @@ export default function Plans() {
           </section>
 
           {/* CSV upload */}
-          <section className="rounded-xl border border-slate-200 bg-white p-6">
+          <section className="panel">
             <div className="mb-5">
               <h2 className="flex items-center gap-2 text-lg font-semibold text-slate-900">
                 <Upload
                   size={21}
-                  className="text-blue-600"
+                  className="text-stone-600"
                 />
                 Upload CSV
               </h2>
@@ -217,13 +217,13 @@ export default function Plans() {
                 accept=".csv,text/csv"
                 required
                 disabled={busy}
-                className="block w-full max-w-lg rounded-lg border border-slate-300 p-2 text-sm file:mr-4 file:rounded-md file:border-0 file:bg-blue-50 file:px-4 file:py-2 file:font-medium file:text-blue-700"
+                className="block w-full max-w-lg rounded-lg border border-slate-300 p-2 text-sm file:mr-4 file:rounded-md file:border-0 file:bg-amber-100 file:px-4 file:py-2 file:font-medium file:text-stone-900"
               />
 
               <button
                 type="submit"
                 disabled={busy}
-                className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
+                className="btn"
               >
                 <Upload size={17} />
 
@@ -231,17 +231,17 @@ export default function Plans() {
               </button>
             </form>
           </section>
-        </>
+        </div>
       )}
 
       {/* Monthly plans table */}
-      <section className="overflow-hidden rounded-xl border border-slate-200 bg-white">
+      <section className="overflow-hidden rounded-lg border border-slate-200 bg-white">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 p-5">
           <div>
             <h2 className="flex items-center gap-2 text-lg font-semibold text-slate-900">
               <ClipboardList
                 size={21}
-                className="text-blue-600"
+                className="text-stone-600"
               />
               Monthly Targets
             </h2>
@@ -255,7 +255,7 @@ export default function Plans() {
             type="button"
             onClick={() => q.reload()}
             disabled={q.loading}
-            className="inline-flex items-center gap-2 rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+            className="btn-secondary"
           >
             <RefreshCw
               size={16}
@@ -284,7 +284,7 @@ export default function Plans() {
                 key: "layerId",
                 label: "Construction Layer",
                 render: (p) => (
-                  <span className="rounded-md bg-blue-50 px-2.5 py-1 text-xs font-medium text-blue-700">
+                  <span className="rounded-md bg-stone-100 px-2.5 py-1 text-xs font-medium text-stone-700">
                     {getLayerName(p.layerId)}
                   </span>
                 ),
