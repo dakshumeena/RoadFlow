@@ -1,5 +1,6 @@
 import { useDispatch } from "react-redux";
 import { useNavigate } from "react-router-dom";
+import { Route as RoadIcon } from "lucide-react";
 import { login } from "../features/authSlice";
 import { Form } from "../components/Common";
 import api from "../api/axios";
@@ -8,16 +9,21 @@ export default function Login() {
   const dispatch = useDispatch(),
     navigate = useNavigate();
   return (
-    <main className="min-h-screen grid place-items-center p-5">
-      <div className="panel w-full max-w-md">
-        <h1>RoadFlow</h1>
-        <p className="mb-6 text-slate-500">
-          Sign in to your construction workspace
-        </p>
+    <main className="grid min-h-dvh place-items-center px-5 py-10">
+      <div className="w-full max-w-sm overflow-hidden rounded-2xl border border-stone-200 bg-white">
+        <div className="flex items-center gap-2.5 bg-stone-900 px-6 py-5 text-base font-semibold text-white sm:px-8">
+          <span className="grid size-8 place-items-center rounded-lg bg-amber-300 text-stone-950">
+            <RoadIcon size={19} aria-hidden="true" />
+          </span>
+          RoadFlow
+        </div>
+        <section className="p-6 sm:p-8">
+          <h1 className="mb-5">Sign in</h1>
         <Form
+          singleColumn
           fields={[
-            { name: "email", type: "email" },
-            { name: "password", type: "password" },
+            { name: "email", type: "email", autoComplete: "username" },
+            { name: "password", type: "password", autoComplete: "current-password" },
           ]}
           label="Sign in"
           onSubmit={async (v) => {
@@ -30,6 +36,7 @@ export default function Login() {
             navigate("/");
           }}
         />
+        </section>
       </div>
     </main>
   );
