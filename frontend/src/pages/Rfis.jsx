@@ -26,6 +26,8 @@ import {
   FilterSelect,
   Pagination,
   formatChainage,
+  RiskBadge,
+  WaitingApprovalBadge,
 } from "../components/Common";
 
 import { endpoints as E } from "../api/endpoints";
@@ -249,7 +251,11 @@ export default function Rfis() {
     {
       key: "status",
       label: "Status",
-      render: (r) => <StatusBadge status={r.status} />,
+      render: (r) => <>
+        <StatusBadge status={r.status} />
+        {r.atRisk && <span className="ml-2"><RiskBadge /></span>}
+        {r.missingPreviousLayer && <span className="ml-2"><WaitingApprovalBadge /></span>}
+      </>,
     },
   ];
 
@@ -324,7 +330,7 @@ export default function Rfis() {
           </h2>
 
           <p className="mb-5 mt-1 text-sm text-slate-500">
-            Select the package, construction layer and chainage range.
+            Select the package and layer, then enter the start and end chainage in metres.
           </p>
 
           <State query={packagesQuery} />
