@@ -11,6 +11,13 @@ import { endpoints as E } from "../api/endpoints";
 const n = (name) => ({ name, type: "number" }),
   t = (name) => ({ name }),
   d = (name) => ({ name, type: "date" });
+const curingHoursField = {
+  ...n("curingHours"),
+  label: "Curing time (hours)",
+  min: 0,
+  max: 2147483647,
+  step: 1,
+};
 const configs = {
   users: {
     url: E.users,
@@ -42,11 +49,11 @@ const configs = {
       "endDate",
     ],
   },
- layers: {
-  url: E.layers,
-  fields: [t("name"), n("sequence")],
-  cols: ["id", "name", "sequence"],
-},
+  layers: {
+    url: E.layers,
+    fields: [t("name"), n("sequence"), curingHoursField],
+    cols: ["id", "name", "sequence", "curingHours"],
+  },
 };
 export default function Management({ kind, editable }) {
   const c = configs[kind],
@@ -54,7 +61,9 @@ export default function Management({ kind, editable }) {
     [edit, setEdit] = useState(null),
     [member, setMember] = useState(null);
   const fields = edit
-    ? c.fields.filter((f) => f.name !== "password")
+    ? kind === "layers"
+      ? [curingHoursField]
+      : c.fields.filter((f) => f.name !== "password")
     : c.fields;
 
     const changeUserStatus = async (user) => {
@@ -81,16 +90,18 @@ export default function Management({ kind, editable }) {
       {editable && (
         <section className="panel mb-4">
           <h2>
-            {edit ? "Edit" : "Create"} {kind}
+            {edit && kind === "layers" ? `Curing time for ${edit.name}` : `${edit ? "Edit" : "Create"} ${kind}`}
           </h2>
           <Form
             key={edit?.id ?? "new"}
             fields={fields}
-            initial={edit || {}}
+            initial={edit || (kind === "layers" ? { curingHours: 0 } : {})}
             onSubmit={async (v) => {
               await mutate(
                 edit ? "patch" : "post",
-                edit ? `${c.url}/${edit.id}` : c.url,
+                edit
+                  ? `${c.url}/${edit.id}${kind === "layers" ? "/curing-time" : ""}`
+                  : c.url,
                 v,
                 q.reload,
               );
@@ -113,7 +124,7 @@ export default function Management({ kind, editable }) {
     className="text-blue-600 font-medium"
     onClick={() => setEdit(r)}
   >
-    Edit
+    {kind === "layers" ? "Edit curing time" : "Edit"}
   </button>
 
   {kind === "users" && (
