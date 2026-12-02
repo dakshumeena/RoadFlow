@@ -8,11 +8,31 @@ import {
   ChevronRight,
   Loader2,
   AlertCircle,
+  TriangleAlert,
+  Clock,
   Inbox,
 } from "lucide-react";
 
 export const errorText = (e) =>
   e.response?.data?.message || e.message;
+
+export function RiskBadge() {
+  return (
+    <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-500 bg-amber-100 px-2.5 py-1 text-xs font-bold text-amber-950">
+      <TriangleAlert size={14} aria-hidden="true" />
+      At risk
+    </span>
+  );
+}
+
+export function WaitingApprovalBadge() {
+  return (
+    <span className="inline-flex items-center gap-1.5 rounded-full border border-sky-400 bg-sky-100 px-2.5 py-1 text-xs font-bold text-sky-950">
+      <Clock size={14} aria-hidden="true" />
+      Waiting for lower-layer approval
+    </span>
+  );
+}
 
 // Fetch API data
 export function useData(url) {
