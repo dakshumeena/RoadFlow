@@ -92,13 +92,21 @@ test("B: only overlapping upper-layer RFIs are at risk, until coverage is restor
     restored = [interval(1000, 1500)];
     const draft = { ...rows[0], id: 12, status: "DRAFT", toJSON: undefined };
     const [waiting] = await markRFIRisks([draft]);
-    assert.equal(waiting.atRisk, false);
+    assert.equal(waiting.status, "DRAFT");
+    assert.equal(waiting.atRisk, true);
+    assert.deepEqual(waiting.riskRanges, [interval(1500, 2000)]);
     assert.deepEqual(waiting.missingPreviousLayer, { name: "GSB", ranges: [interval(1500, 2500)] });
     t.mock.method(RFI, "findAll", async () => [draft]);
     const [draftStrip] = await getChainageStrip(pkg, admin, wmm.id);
-    assert.ok(draftStrip.segments.every(segment => !segment.atRisk));
+    assert.deepEqual(draftStrip.segments.filter(segment => segment.atRisk).map(segment =>
+        interval(segment.startChainage, segment.endChainage)), [interval(1500, 2000)]);
     assert.deepEqual(draftStrip.segments.filter(segment => segment.waitingForApproval).map(segment =>
-        interval(segment.startChainage, segment.endChainage)), [interval(1500, 2500)]);
+        interval(segment.startChainage, segment.endChainage)), [interval(1500, 2000), interval(2000, 2500)]);
+
+    restored = [interval(1000, 2000)];
+    const [restoredDraft] = await markRFIRisks([draft]);
+    assert.equal(restoredDraft.atRisk, false);
+    assert.deepEqual(restoredDraft.missingPreviousLayer, { name: "GSB", ranges: [interval(2000, 2500)] });
 });
 
 test("D: a short RFI must exactly fill a same-layer gap between active approvals", async t => {
