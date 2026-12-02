@@ -1,32 +1,16 @@
-
-import { useState } from "react";
-
+import { useEffect, useRef, useState } from "react";
 import {
   Routes,
   Route,
   Navigate,
   NavLink,
   Outlet,
-  useLocation,
 } from "react-router-dom";
 
 import { useSelector, useDispatch } from "react-redux";
 import { logout } from "./features/authSlice";
 
-import {
-  LayoutDashboard,
-  Users,
-  Layers,
-  Folder,
-  ClipboardList,
-  Calendar,
-  History,
-  LogOut,
-  Menu,
-  X,
-  Construction,
-  ChevronRight,
-} from "lucide-react";
+import { ChevronDown, LogOut, PanelLeft, PanelLeftClose, Route as RoadIcon } from "lucide-react";
 
 import Login from "./pages/Login";
 import Dashboard from "./pages/Dashboard";
@@ -37,218 +21,126 @@ import Plans from "./pages/Plans";
 import Audit from "./pages/Audit";
 
 const links = [
-  ["/", "Dashboard", LayoutDashboard],
-  ["/packages", "Packages", Folder],
-  ["/rfis", "RFIs", ClipboardList],
-  ["/plans", "Monthly Plans", Calendar, ["ADMIN", "MANAGER"]],
-  ["/users", "Users", Users, ["ADMIN"]],
-  ["/layers", "Layers", Layers, ["ADMIN"]],
-  ["/audit", "Audit History", History, ["ADMIN"]],
+  ["/", "Overview"],
+  ["/rfis", "RFIs"],
+  ["/packages", "Packages"],
+  ["/plans", "Plans", ["ADMIN", "MANAGER"]],
+  ["/layers", "Layers", ["ADMIN"]],
+  ["/users", "Users", ["ADMIN"]],
+  ["/audit", "Audit", ["ADMIN"]],
 ];
 
-const roleColors = {
-  ADMIN: "bg-purple-100 text-purple-700",
-  CONTRACTOR: "bg-orange-100 text-orange-700",
-  ENGINEER: "bg-blue-100 text-blue-700",
-  MANAGER: "bg-emerald-100 text-emerald-700",
-};
-
 function Shell() {
-  const { user, token } = useSelector((s) => s.auth);
-
+  const { user, token } = useSelector((state) => state.auth);
   const dispatch = useDispatch();
-  const location = useLocation();
-
-  const [mobileOpen, setMobileOpen] = useState(false);
-
-  if (!token || !user) {
-    return <Navigate to="/login" replace />;
-  }
-
-  const visibleLinks = links.filter(
-    (link) => !link[3] || link[3].includes(user.role)
+  const [navigationOpen, setNavigationOpen] = useState(
+    () => window.matchMedia("(min-width: 64rem)").matches,
   );
+  const navigationToggle = useRef(null);
+  const accountMenu = useRef(null);
+  const accountToggle = useRef(null);
 
-  const currentPage =
-    links.find(([url]) =>
-      url === "/"
-        ? location.pathname === "/"
-        : location.pathname === url ||
-          location.pathname.startsWith(`${url}/`)
-    )?.[1] || "Dashboard";
+  useEffect(() => {
+    if (!token || !user) return;
 
-  const handleLogout = () => {
+    function dismissOnOutsidePress(event) {
+      const menu = accountMenu.current;
+      if (menu?.open && !menu.contains(event.target)) menu.open = false;
+    }
+
+    function dismissOnEscape(event) {
+      const menu = accountMenu.current;
+      if (event.key === "Escape" && menu?.open) {
+        menu.open = false;
+        accountToggle.current?.focus();
+      }
+    }
+
+    document.addEventListener("pointerdown", dismissOnOutsidePress);
+    document.addEventListener("keydown", dismissOnEscape);
+    return () => {
+      document.removeEventListener("pointerdown", dismissOnOutsidePress);
+      document.removeEventListener("keydown", dismissOnEscape);
+    };
+  }, [token, user]);
+
+  if (!token || !user) return <Navigate to="/login" replace />;
+
+  const visibleLinks = links.filter(([, , roles]) => !roles || roles.includes(user.role));
+  function closeNavigation() {
+    setNavigationOpen(false);
+    navigationToggle.current?.focus();
+  }
+  function handleLogout() {
     localStorage.removeItem("token");
     localStorage.removeItem("user");
-
     dispatch(logout());
-  };
+  }
 
   return (
-    <div className="min-h-screen bg-slate-50">
-      {/* Mobile overlay */}
-      {mobileOpen && (
-        <div
-          className="fixed inset-0 z-40 bg-black/40 md:hidden"
-          onClick={() => setMobileOpen(false)}
-        />
-      )}
-
-      {/* Sidebar */}
-      <aside
-        className={`fixed inset-y-0 left-0 z-50 flex w-64 flex-col bg-slate-900 text-white transition-transform duration-200 md:translate-x-0 ${
-          mobileOpen ? "translate-x-0" : "-translate-x-full"
-        }`}
-      >
-        {/* Logo */}
-        <div className="flex items-center justify-between border-b border-slate-800 px-5 py-6">
+    <div className="min-h-dvh" onKeyDown={(event) => {
+      if (event.key === "Escape" && navigationOpen && !event.defaultPrevented) closeNavigation();
+    }}>
+      <header className="sticky top-0 z-30 border-b border-stone-200 bg-white">
+        <div className="mx-auto flex h-14 items-center justify-between gap-4 px-4 sm:px-6">
           <div className="flex items-center gap-3">
-            <div className="rounded-xl bg-blue-600 p-2.5">
-              <Construction size={24} />
-            </div>
-
-            <div>
-              <p className="text-xl font-bold tracking-tight">
-                RoadFlow
-              </p>
-
-              <p className="text-xs text-slate-400">
-                Construction Management
-              </p>
-            </div>
-          </div>
-
-          <button
-            onClick={() => setMobileOpen(false)}
-            className="md:hidden"
-          >
-            <X size={20} />
-          </button>
-        </div>
-
-        {/* Navigation */}
-        <nav className="flex-1 overflow-y-auto px-3 py-6">
-          <p className="mb-3 px-3 text-xs font-semibold uppercase tracking-wider text-slate-500">
-            Workspace
-          </p>
-
-          <div className="space-y-1">
-            {visibleLinks.map(([url, label, Icon]) => (
-              <NavLink
-                end={url === "/"}
-                key={url}
-                to={url}
-                onClick={() => setMobileOpen(false)}
-                className={({ isActive }) =>
-                  `flex items-center gap-3 rounded-lg px-3 py-3 text-sm font-medium transition-colors ${
-                    isActive
-                      ? "bg-blue-600 text-white"
-                      : "text-slate-300 hover:bg-slate-800 hover:text-white"
-                  }`
-                }
-              >
-                <Icon size={19} />
-
-                <span className="flex-1">{label}</span>
-              </NavLink>
-            ))}
-          </div>
-        </nav>
-
-        {/* Sidebar user information */}
-        <div className="border-t border-slate-800 p-4">
-          <div className="mb-4 flex items-center gap-3">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-slate-700 font-bold">
-              {user.name?.charAt(0).toUpperCase() || "U"}
-            </div>
-
-            <div className="min-w-0">
-              <p className="truncate text-sm font-semibold">
-                {user.name}
-              </p>
-
-              <p className="text-xs capitalize text-slate-400">
-                {user.role?.toLowerCase()}
-              </p>
-            </div>
-          </div>
-
-          <button
-            onClick={handleLogout}
-            className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-slate-300 hover:bg-red-500/10 hover:text-red-400"
-          >
-            <LogOut size={18} />
-            Sign Out
-          </button>
-        </div>
-      </aside>
-
-      {/* Main application */}
-      <div className="min-h-screen min-w-0 md:ml-64">
-        {/* Top header */}
-        <header className="sticky top-0 z-30 flex items-center justify-between gap-3 border-b border-slate-200 bg-white px-4 py-4 md:px-7">
-          <div className="flex items-center gap-3">
-            <button
-              onClick={() => setMobileOpen(true)}
-              className="text-slate-600 md:hidden"
-            >
-              <Menu size={24} />
+            <button ref={navigationToggle} type="button" className="grid size-9 place-items-center rounded-lg text-stone-600 hover:bg-stone-100"
+              aria-label={navigationOpen ? "Collapse sidebar" : "Expand sidebar"}
+              aria-expanded={navigationOpen} aria-controls="roadflow-sidebar"
+              onClick={() => setNavigationOpen((open) => !open)}>
+              {navigationOpen ? <PanelLeftClose size={19} /> : <PanelLeft size={19} />}
             </button>
-
-            <div className="flex items-center gap-2 text-sm">
-              <span className="hidden text-slate-400 sm:inline">
-                RoadFlow
+            <NavLink to="/" className="flex items-center gap-2 font-semibold tracking-tight text-stone-950">
+              <span className="grid size-8 place-items-center rounded-lg bg-amber-300 text-stone-950">
+                <RoadIcon size={19} aria-hidden="true" />
               </span>
-
-              <ChevronRight
-                size={15}
-                className="hidden text-slate-400 sm:block"
-              />
-
-              <span className="font-semibold text-slate-700">
-                {currentPage}
-              </span>
-
-              {location.pathname.startsWith("/rfis/") && (
-                <>
-                  <ChevronRight
-                    size={15}
-                    className="text-slate-400"
-                  />
-
-                  <span className="text-slate-500">
-                    Details
-                  </span>
-                </>
-              )}
-            </div>
+              RoadFlow
+            </NavLink>
           </div>
 
-          {/* Header profile */}
-          <div className="flex items-center gap-3">
-            <div className="hidden text-right sm:block">
-              <p className="text-sm font-semibold text-slate-800">
-                {user.name}
-              </p>
-
-              <p className="text-xs text-slate-500">
-                RoadFlow Workspace
-              </p>
+          <details ref={accountMenu} className="group relative">
+            <summary ref={accountToggle} aria-label="Account menu" className="flex cursor-pointer list-none items-center gap-2 rounded-lg p-1.5 text-stone-700 hover:bg-stone-100 [&::-webkit-details-marker]:hidden">
+              <span aria-hidden="true" className="grid size-7 place-items-center rounded-full bg-stone-900 text-xs font-semibold text-white">
+                {user.name?.charAt(0).toUpperCase() || "U"}
+              </span>
+              <ChevronDown size={14} aria-hidden="true" className="group-open:rotate-180" />
+            </summary>
+            <div className="absolute right-0 z-40 mt-2 w-48 rounded-xl border border-stone-200 bg-white p-1.5 shadow-lg">
+              <div className="border-b border-stone-100 px-2.5 py-2">
+                <p className="truncate font-semibold text-stone-900">{user.name}</p>
+                <p className="text-xs capitalize text-stone-600">{user.role?.toLowerCase()}</p>
+              </div>
+              <button type="button" onClick={handleLogout} className="mt-1 flex w-full items-center gap-2 rounded-md px-2.5 py-2 hover:bg-stone-100">
+                <LogOut size={15} aria-hidden="true" /> Sign out
+              </button>
             </div>
-
-            <span
-              className={`rounded-full px-3 py-1.5 text-xs font-semibold ${
-                roleColors[user.role] ||
-                "bg-slate-100 text-slate-600"
-              }`}
-            >
-              {user.role}
-            </span>
-          </div>
-        </header>
-
-        {/* Page content */}
-        <main className="min-w-0 p-4 md:p-7">
+          </details>
+        </div>
+      </header>
+      {navigationOpen && (
+        <>
+          <button type="button" aria-label="Close sidebar" onClick={closeNavigation}
+            className="fixed inset-x-0 bottom-0 top-14 z-20 bg-stone-950/35 lg:hidden" />
+          <aside id="roadflow-sidebar" className="fixed bottom-0 left-0 top-14 z-20 w-40 overflow-y-auto border-r border-stone-200 bg-white px-2 py-2.5">
+            <nav aria-label="Main navigation" className="space-y-0.5">
+              {visibleLinks.map(([path, label]) => (
+                <NavLink key={path} to={path} end={path === "/"} onClick={() => {
+                  if (!window.matchMedia("(min-width: 64rem)").matches) closeNavigation();
+                }}
+                  className={({ isActive }) =>
+                    `block rounded-md px-2.5 py-2 text-[13px] font-medium ${
+                      isActive ? "bg-amber-100 text-stone-950" : "text-stone-600 hover:bg-stone-100 hover:text-stone-950"
+                    }`
+                  }>
+                  {label}
+                </NavLink>
+              ))}
+            </nav>
+          </aside>
+        </>
+      )}
+      <div className={navigationOpen ? "lg:pl-40" : ""}>
+        <main className="mx-auto min-w-0 max-w-[86rem] px-4 py-6 sm:px-7 lg:py-9">
           <Outlet />
         </main>
       </div>
