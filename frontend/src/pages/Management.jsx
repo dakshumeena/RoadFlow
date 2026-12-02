@@ -1,6 +1,7 @@
 import { useState } from "react";
 import {
   Form,
+  PageHeader,
   Table,
   State,
   useData,
@@ -86,15 +87,17 @@ export default function Management({ kind, editable }) {
 };
   return (
     <>
-      <h1 className="capitalize">{kind}</h1>
+      <PageHeader title={kind.charAt(0).toUpperCase() + kind.slice(1)} />
+      <div className={`grid items-start gap-5 ${editable ? "xl:grid-cols-[minmax(0,1fr)_19rem]" : ""}`}>
       {editable && (
-        <section className="panel mb-4">
+        <section className="panel xl:col-start-2 xl:row-start-1">
           <h2>
             {edit && kind === "layers" ? `Curing time for ${edit.name}` : `${edit ? "Edit" : "Create"} ${kind}`}
           </h2>
           <Form
             key={edit?.id ?? "new"}
             fields={fields}
+            singleColumn
             initial={edit || (kind === "layers" ? { curingHours: 0 } : {})}
             onSubmit={async (v) => {
               await mutate(
@@ -108,10 +111,10 @@ export default function Management({ kind, editable }) {
               setEdit(null);
             }}
           />
-          {edit && <button onClick={() => setEdit(null)}>Cancel edit</button>}
+          {edit && <button type="button" className="btn-secondary mt-3" onClick={() => setEdit(null)}>Cancel edit</button>}
         </section>
       )}
-      <section className="panel">
+      <section className="min-w-0 overflow-hidden rounded-xl border border-stone-200 bg-white xl:col-start-1 xl:row-start-1">
         <State query={q} />
         <Table
           items={rows(q.data, kind)}
@@ -121,7 +124,7 @@ export default function Management({ kind, editable }) {
               ? (r) => (
                   <div className="flex items-center gap-3">
   <button
-    className="text-blue-600 font-medium"
+    type="button" className="btn-secondary"
     onClick={() => setEdit(r)}
   >
     {kind === "layers" ? "Edit curing time" : "Edit"}
@@ -129,11 +132,7 @@ export default function Management({ kind, editable }) {
 
   {kind === "users" && (
     <button
-      className={`px-3 py-1 rounded-md text-sm font-medium ${
-        r.isActive
-          ? "bg-red-100 text-red-700 hover:bg-red-200"
-          : "bg-green-100 text-green-700 hover:bg-green-200"
-      }`}
+      type="button" className={r.isActive ? "btn-danger-soft" : "btn-secondary"}
       onClick={() => changeUserStatus(r)}
     >
       {r.isActive ? "Disable" : "Enable"}
@@ -141,7 +140,7 @@ export default function Management({ kind, editable }) {
   )}
 
   {kind === "packages" && (
-    <button onClick={() => setMember(r)}>
+    <button type="button" className="btn-secondary" onClick={() => setMember(r)}>
       Members
     </button>
   )}
@@ -151,6 +150,7 @@ export default function Management({ kind, editable }) {
           }
         />
       </section>
+      </div>
       {member && <Members pkg={member} close={() => setMember(null)} />}
     </>
   );
@@ -175,9 +175,10 @@ function Members({ pkg, close }) {
 
   return (
     <section className="panel mt-4">
-      <h2>Members — {pkg.name}</h2>
-
-      <button onClick={close}>Close</button>
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+        <h2 className="mb-0">Members · {pkg.name}</h2>
+        <button type="button" className="btn-secondary" onClick={close}>Close</button>
+      </div>
 
       <Form
         fields={[n("userId")]}
@@ -194,8 +195,7 @@ function Members({ pkg, close }) {
         columns={["id", "name", "email", "role"]}
         actions={(member) => (
           <button
-            className="px-3 py-1 rounded-md text-sm font-medium
-                       bg-red-100 text-red-700 hover:bg-red-200"
+            type="button" className="btn-danger-soft"
             onClick={() => removeMember(member)}
           >
             Remove
