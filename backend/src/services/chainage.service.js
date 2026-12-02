@@ -4,7 +4,8 @@ const {
     RFI,
     Layer,
     LayerCuringTime,
-    Approval
+    Approval,
+    ApprovalRevocation
 } = require("../models");
 
 
@@ -152,13 +153,27 @@ const getApprovedIntervals = async (
                 packageId,
                 layerId
             }
+        }, {
+            model: ApprovalRevocation,
+            as: "revocation",
+            required: false
         }],
         transaction
     });
 
-    return approvals;
+    return approvals.filter(approval => !approval.revocation);
 };
 
+const validateMinimumRFILength = async (rfi, transaction) => {
+    const { packageId, layerId, startChainage, endChainage } = rfi;
+    if (endChainage - startChainage >= 100) return;
+
+    const approved = mergeIntervals(await getApprovedIntervals(packageId, layerId, transaction));
+    const left = approved.findIndex(interval => interval.endChainage === startChainage);
+    if (left >= 0 && approved[left + 1]?.startChainage === endChainage) return;
+
+    throw new Error("RFI stretch must be at least 100 metres unless it fills the entire gap between two approved stretches");
+};
 
 // Check previous layer approval
 const validatePreviousLayer = async (
@@ -357,6 +372,7 @@ module.exports = {
     getMissingIntervals,
     isRangeCovered,
     getApprovedIntervals,
+    validateMinimumRFILength,
     validatePreviousLayer,
     validatePendingRevision,
     validateOverlap
