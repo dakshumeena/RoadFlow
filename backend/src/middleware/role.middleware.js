@@ -1,9 +1,6 @@
 const authorize = (...allowedRoles) => {
     return (req, res, next) => {
 
-         console.log("User ID:", req.user?.id);
-        console.log("User role:", req.user?.role);
-        console.log("Allowed roles:", allowedRoles);
         if (!req.user) {
             return res.status(401).json({
                 message: "Authentication required"
