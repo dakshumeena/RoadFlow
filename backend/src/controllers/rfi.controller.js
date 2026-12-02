@@ -171,9 +171,7 @@ const createRFI = async (req, res) => {
         });
 
     } catch (error) {
-        console.error(error);
-
-         return handleRFIError(res, error);
+        return handleRFIError(res, error);
     }
 };
 const getAllRFIs = async (req, res) => {
