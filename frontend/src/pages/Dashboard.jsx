@@ -191,8 +191,7 @@ export default function Dashboard() {
       link.remove();
 
       window.URL.revokeObjectURL(url);
-    } catch (error) {
-      console.error(error);
+    } catch {
       setPdfError("Failed to download weekly progress PDF.");
     } finally {
       setDownloadingPDF(false);
@@ -223,8 +222,7 @@ export default function Dashboard() {
         link.click();
         link.remove();
 
-    } catch (error) {
-        console.error(error);
+    } catch {
         setPngError("Failed to export chainage strip.");
 
     } finally {
