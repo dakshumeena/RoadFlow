@@ -1,16 +1,12 @@
 
 import { useState, useMemo } from "react";
 import { useSelector } from "react-redux";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import {
   Plus,
-  ClipboardList,
-  Clock,
-  CheckCircle,
-  XCircle,
-  Eye,
   X,
   RotateCcw,
+  ArrowUpRight,
 } from "lucide-react";
 
 import {
@@ -42,24 +38,12 @@ const statuses = [
   "REJECTED",
 ];
 
-function SummaryCard({ label, value, Icon, color }) {
-  return (
-    <div className="rounded-xl border border-slate-200 bg-white p-5">
-      <div className="flex items-center justify-between">
-        <div>
-          <p className="text-sm text-slate-500">{label}</p>
-          <p className="mt-2 text-3xl font-bold text-slate-900">
-            {value}
-          </p>
-        </div>
-
-        <div className={`rounded-xl p-3 ${color}`}>
-          <Icon size={23} />
-        </div>
-      </div>
-    </div>
-  );
-}
+const queues = [
+  { key: "all", label: "All RFIs" },
+  { key: "pending", label: "Pending", statuses: ["SUBMITTED", "SCHEDULED", "INSPECTED"] },
+  { key: "approved", label: "Approved", statuses: ["APPROVED"] },
+  { key: "revision", label: "Needs revision", statuses: ["REJECTED", "PARTIALLY_APPROVED"] },
+];
 
 export default function Rfis() {
   const role = useSelector((s) => s.auth.user?.role);
@@ -69,12 +53,16 @@ export default function Rfis() {
   const layersQuery = useData(E.layers);
 
   const [showCreate, setShowCreate] = useState(false);
-  const [search, setSearch] = useState("");
-  const [status, setStatus] = useState("");
-  const [packageId, setPackageId] = useState("");
-  const [layerId, setLayerId] = useState("");
-  const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(10);
+  const [params, setParams] = useSearchParams();
+  const search = params.get("q") || "";
+  const status = statuses.includes(params.get("status")) ? params.get("status") : "";
+  const queue = queues.find((item) => item.key === params.get("queue"))?.key ?? "all";
+  const packageId = params.get("package") || "";
+  const layerId = params.get("layer") || "";
+  const page = Math.max(1, Math.trunc(Number(params.get("page"))) || 1);
+  const requestedSize = Number(params.get("size"));
+  const pageSize = [5, 10, 20, 50].includes(requestedSize) ? requestedSize : 10;
+  const listLocation = { pathname: "/rfis", search: params.size ? `?${params}` : "" };
 
   const rfis = rows(q.data, "rfis");
   const packages = rows(packagesQuery.data, "packages");
@@ -123,6 +111,7 @@ export default function Rfis() {
 
   // Search and filters
   const filtered = useMemo(() => {
+    const queueStatuses = queues.find((item) => item.key === queue)?.statuses;
     const term = search.trim().toLowerCase();
 
     return rfis
@@ -142,6 +131,7 @@ export default function Rfis() {
 
         return (
           searchable.includes(term) &&
+          (!queueStatuses || queueStatuses.includes(r.status)) &&
           (!status || r.status === status) &&
           (!packageId ||
             String(r.packageId) === packageId) &&
@@ -150,7 +140,7 @@ export default function Rfis() {
         );
       })
       .sort((a, b) => b.id - a.id);
-  }, [rfis, packages, layers, search, status, packageId, layerId]);
+  }, [rfis, packages, layers, search, status, queue, packageId, layerId]);
 
   // Pagination
   const totalPages = Math.max(
@@ -165,18 +155,19 @@ export default function Rfis() {
     currentPage * pageSize
   );
 
-  const updateFilter = (setter, value) => {
-    setter(value);
-    setPage(1);
-  };
+  function updateParams(changes, replace = false) {
+    setParams((current) => {
+      const next = new URLSearchParams(current);
+      for (const [key, value] of Object.entries(changes)) {
+        if (value) next.set(key, String(value));
+        else next.delete(key);
+      }
+      return next;
+    }, { replace });
+  }
 
-  const resetFilters = () => {
-    setSearch("");
-    setStatus("");
-    setPackageId("");
-    setLayerId("");
-    setPage(1);
-  };
+  const resetFilters = () => updateParams({ q: null, status: null, queue: null, package: null, layer: null, page: null });
+  const hasFilters = Boolean(search || status || queue !== "all" || packageId || layerId);
 
   const createRfi = async (values) => {
     if (values.endChainage <= values.startChainage) {
@@ -199,7 +190,8 @@ export default function Rfis() {
         <div>
           <Link
             to={`/rfis/${r.id}`}
-            className="font-semibold text-blue-600 hover:underline"
+            state={{ from: listLocation }}
+            className="font-semibold text-stone-900 underline-offset-4 hover:underline"
           >
             {r.rfiNumber}
           </Link>
@@ -262,13 +254,12 @@ export default function Rfis() {
   return (
     <div>
       <PageHeader
-        title="Requests for Inspection"
-        description="Manage, monitor and track road construction inspections."
+        title="Requests for inspection"
       >
         {role === "CONTRACTOR" && (
           <button
             onClick={() => setShowCreate(!showCreate)}
-            className="flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-700"
+            className={showCreate ? "btn-secondary" : "btn"}
           >
             {showCreate ? <X size={18} /> : <Plus size={18} />}
 
@@ -277,54 +268,9 @@ export default function Rfis() {
         )}
       </PageHeader>
 
-      {/* Summary cards */}
-      <div className="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <SummaryCard
-          label="Total RFIs"
-          value={rfis.length}
-          Icon={ClipboardList}
-          color="bg-blue-50 text-blue-600"
-        />
-
-        <SummaryCard
-          label="Pending Inspections"
-          value={
-            rfis.filter((r) =>
-              ["SUBMITTED", "SCHEDULED", "INSPECTED"].includes(
-                r.status
-              )
-            ).length
-          }
-          Icon={Clock}
-          color="bg-amber-50 text-amber-600"
-        />
-
-        <SummaryCard
-          label="Approved"
-          value={
-            rfis.filter((r) => r.status === "APPROVED").length
-          }
-          Icon={CheckCircle}
-          color="bg-green-50 text-green-600"
-        />
-
-        <SummaryCard
-          label="Needs Revision"
-          value={
-            rfis.filter((r) =>
-              ["REJECTED", "PARTIALLY_APPROVED"].includes(
-                r.status
-              )
-            ).length
-          }
-          Icon={XCircle}
-          color="bg-red-50 text-red-600"
-        />
-      </div>
-
       {/* Create RFI */}
       {role === "CONTRACTOR" && showCreate && (
-        <section className="mb-6 rounded-xl border border-slate-200 bg-white p-6">
+        <section className="panel mb-5 border-amber-300">
           <h2 className="text-lg font-semibold">
             Create RFI Draft
           </h2>
@@ -393,47 +339,50 @@ export default function Rfis() {
       )}
 
       {/* RFI list */}
-      <section className="overflow-hidden rounded-xl border border-slate-200 bg-white">
-        <div className="border-b border-slate-200 p-5">
-          <div className="mb-4 flex items-center justify-between">
-            <h2 className="font-semibold">All RFIs</h2>
-
-            <button
-              onClick={resetFilters}
-              className="flex items-center gap-2 text-sm text-slate-500 hover:text-blue-600"
-            >
-              <RotateCcw size={15} />
-              Reset filters
+      <section className="overflow-hidden rounded-lg border border-slate-200 bg-white">
+        <div className="workspace-tabs px-3" role="group" aria-label="RFI queues">
+          {queues.map((item) => (
+            <button key={item.key} type="button" aria-pressed={queue === item.key} onClick={() => {
+              updateParams({ queue: item.key === "all" ? null : item.key, status: null, page: null });
+            }}>
+              {item.label}
+              <span className="rounded bg-stone-100 px-1.5 py-0.5 text-xs text-stone-600 tabular-nums">
+                {item.statuses ? rfis.filter((rfi) => item.statuses.includes(rfi.status)).length : rfis.length}
+              </span>
             </button>
-          </div>
-
-          <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
+          ))}
+        </div>
+        <div className="border-b border-slate-200 p-3 sm:p-4">
+          <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-[minmax(12rem,1.5fr)_repeat(3,minmax(0,1fr))_auto]">
             <SearchInput
               value={search}
-              onChange={(v) => updateFilter(setSearch, v)}
+              onChange={(v) => updateParams({ q: v, page: null }, true)}
               placeholder="Search RFIs..."
             />
 
             <FilterSelect
               value={status}
-              onChange={(v) => updateFilter(setStatus, v)}
+              onChange={(v) => updateParams({ status: v, queue: null, page: null })}
               options={statuses}
               placeholder="All statuses"
             />
 
             <FilterSelect
               value={packageId}
-              onChange={(v) => updateFilter(setPackageId, v)}
+              onChange={(v) => updateParams({ package: v, page: null })}
               options={packageOptions}
               placeholder="All packages"
             />
 
             <FilterSelect
               value={layerId}
-              onChange={(v) => updateFilter(setLayerId, v)}
+              onChange={(v) => updateParams({ layer: v, page: null })}
               options={layerOptions}
               placeholder="All layers"
             />
+            <button type="button" onClick={resetFilters} disabled={!hasFilters} className="btn-secondary">
+              <RotateCcw size={14} aria-hidden="true" /> Reset
+            </button>
           </div>
         </div>
 
@@ -443,14 +392,15 @@ export default function Rfis() {
           <>
             <Table
               items={visibleRfis}
+              emptyMessage={hasFilters ? "No RFIs match these filters." : "No RFIs yet."}
               columns={columns}
               actions={(r) => (
                 <Link
                   to={`/rfis/${r.id}`}
-                  className="inline-flex items-center gap-2 whitespace-nowrap rounded-lg border border-blue-200 px-3 py-2 text-xs font-semibold text-blue-600 hover:bg-blue-50"
+            state={{ from: listLocation }}
+                  className="btn-secondary"
                 >
-                  <Eye size={16} />
-                  View Details
+                  Open <ArrowUpRight size={14} aria-hidden="true" />
                 </Link>
               )}
             />
@@ -459,11 +409,8 @@ export default function Rfis() {
               page={currentPage}
               pageSize={pageSize}
               total={filtered.length}
-              onPageChange={setPage}
-              onPageSizeChange={(size) => {
-                setPageSize(size);
-                setPage(1);
-              }}
+              onPageChange={(nextPage) => updateParams({ page: nextPage === 1 ? null : nextPage })}
+              onPageSizeChange={(size) => updateParams({ size: size === 10 ? null : size, page: null })}
             />
           </>
         )}
