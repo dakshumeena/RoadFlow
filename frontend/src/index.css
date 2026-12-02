@@ -1,0 +1,40 @@
+@import "tailwindcss";
+
+body {
+    @apply bg-slate-100 text-slate-800;
+}
+
+button {
+    @apply cursor-pointer;
+}
+
+input,
+select,
+textarea {
+    @apply border border-slate-300 rounded-lg px-3 py-2 bg-white w-full;
+}
+
+.btn {
+    @apply bg-blue-700 text-white rounded-lg px-4 py-2 hover:bg-blue-800 disabled:opacity-50;
+}
+
+.panel {
+    @apply bg-white rounded-xl border border-slate-200 p-5 shadow-sm;
+}
+
+th,
+td {
+    @apply text-left p-3 border-b border-slate-100 whitespace-nowrap;
+}
+
+th {
+    @apply bg-slate-50 text-slate-600;
+}
+
+h1 {
+    @apply text-2xl font-bold mb-5;
+}
+
+h2 {
+    @apply text-lg font-semibold mb-3;
+}
