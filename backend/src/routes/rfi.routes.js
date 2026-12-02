@@ -12,6 +12,7 @@ const {
     completeInspection,
     approveRFI,
     getRFIApprovals,
+    revokeApproval,
     generateRevisions,
     getRFIRevisions
 } = require("../controllers/rfi.controller");
@@ -128,6 +129,7 @@ router.get(
     ),
     getRFIApprovals
 );
+router.post("/:id/approvals/:approvalId/revoke", authenticate, authorize("ENGINEER"), revokeApproval);
 // Generate missing revision drafts
 router.post(
     "/:id/revisions",
