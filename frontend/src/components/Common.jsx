@@ -1,5 +1,5 @@
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import api from "../api/axios";
 import toast from "react-hot-toast";
 import {
@@ -7,9 +7,10 @@ import {
   ChevronLeft,
   ChevronRight,
   Loader2,
-  AlertCircle,
-  TriangleAlert,
-  Clock,
+  CircleAlert,
+  CircleCheck,
+  ShieldAlert,
+  Hourglass,
   Inbox,
 } from "lucide-react";
 
@@ -18,8 +19,8 @@ export const errorText = (e) =>
 
 export function RiskBadge() {
   return (
-    <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-500 bg-amber-100 px-2.5 py-1 text-xs font-bold text-amber-950">
-      <TriangleAlert size={14} aria-hidden="true" />
+    <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-md bg-amber-100 px-2 py-1 text-xs font-semibold text-amber-950">
+      <ShieldAlert size={12} aria-hidden="true" />
       At risk
     </span>
   );
@@ -27,44 +28,80 @@ export function RiskBadge() {
 
 export function WaitingApprovalBadge() {
   return (
-    <span className="inline-flex items-center gap-1.5 rounded-full border border-sky-400 bg-sky-100 px-2.5 py-1 text-xs font-bold text-sky-950">
-      <Clock size={14} aria-hidden="true" />
+    <span className="inline-flex items-center gap-1.5 rounded-md bg-violet-100 px-2 py-1 text-xs font-semibold text-violet-950">
+      <Hourglass size={12} aria-hidden="true" />
       Waiting for lower-layer approval
     </span>
   );
 }
 
+const notices = {
+  danger: { Icon: CircleAlert, color: "bg-red-50 text-red-950" },
+  risk: { Icon: ShieldAlert, color: "bg-amber-50 text-amber-950" },
+  waiting: { Icon: Hourglass, color: "bg-violet-50 text-violet-950" },
+  success: { Icon: CircleCheck, color: "bg-emerald-50 text-emerald-950" },
+};
+
+export function Notice({ tone, title, children, action }) {
+  const { Icon, color } = notices[tone];
+  return (
+    <div role={tone === "danger" ? "alert" : undefined} className={`flex flex-wrap items-start gap-2.5 rounded-lg px-4 py-3 ${color}`}>
+      <Icon size={14} className="mt-0.5 shrink-0" aria-hidden="true" />
+      <div className="min-w-0 flex-1 text-sm">
+        <p className="font-semibold">{title}</p>
+        {children && <div className="mt-0.5 leading-relaxed">{children}</div>}
+      </div>
+      {action}
+    </div>
+  );
+}
+
 // Fetch API data
 export function useData(url) {
-  const [data, setData] = useState(null);
-  const [error, setError] = useState("");
-  const [loading, setLoading] = useState(true);
+  const [result, setResult] = useState(null);
+  const active = useRef(null);
 
-  const reload = async () => {
-    if (!url) {
-      setData(null);
-      setError("");
-      setLoading(false);
-      return;
-    }
-
-    setLoading(true);
-    setError("");
-
+  const reload = useCallback(async () => {
+    const request = active.current;
+    if (!url || request?.url !== url) return;
+    request.controller?.abort();
+    const controller = new AbortController();
+    request.controller = controller;
+    setResult((previous) => ({
+      url,
+      data: previous?.url === url ? previous.data : null,
+      error: "",
+      loading: true,
+    }));
     try {
-      setData((await api.get(url)).data);
-    } catch (e) {
-      setError(errorText(e));
-    } finally {
-      setLoading(false);
+      const response = await api.get(url, { signal: controller.signal });
+      if (!controller.signal.aborted) {
+        setResult({ url, data: response.data, error: "", loading: false });
+      }
+    } catch (failure) {
+      if (!controller.signal.aborted) {
+        setResult({ url, data: null, error: errorText(failure), loading: false });
+      }
     }
-  };
-
-  useEffect(() => {
-    reload();
   }, [url]);
 
-  return { data, error, loading, reload };
+  useEffect(() => {
+    const request = { url, controller: null };
+    active.current = request;
+    reload();
+    return () => {
+      request.controller?.abort();
+      if (active.current === request) active.current = null;
+    };
+  }, [url, reload]);
+
+  const current = url && result?.url === url ? result : null;
+  return {
+    data: current?.data ?? null,
+    error: current?.error ?? "",
+    loading: current?.loading ?? Boolean(url),
+    reload,
+  };
 }
 
 // Extract array from API response
@@ -134,6 +171,9 @@ const statusColors = {
   APPROVED: "bg-emerald-100 text-emerald-700",
   PARTIALLY_APPROVED: "bg-amber-100 text-amber-800",
   REJECTED: "bg-red-100 text-red-700",
+  DELAYED: "bg-amber-100 text-amber-950",
+  ON_TRACK: "bg-emerald-100 text-emerald-800",
+  NO_PLAN: "bg-stone-100 text-stone-700",
   PENDING: "bg-yellow-100 text-yellow-800",
   ACTIVE: "bg-green-100 text-green-700",
   INACTIVE: "bg-slate-100 text-slate-600",
@@ -155,9 +195,9 @@ export function StatusBadge({ status }) {
 // Page heading
 export function PageHeader({ title, description, children }) {
   return (
-    <div className="flex flex-wrap items-center justify-between gap-4 mb-6">
+    <div className="mb-5 flex flex-wrap items-end justify-between gap-4">
       <div>
-        <h1 className="text-2xl font-bold text-slate-900">
+        <h1 className="mb-0">
           {title}
         </h1>
 
@@ -177,7 +217,7 @@ export function PageHeader({ title, description, children }) {
 export function State({ query }) {
   if (query.loading) {
     return (
-      <div className="flex items-center justify-center gap-2 p-8 text-slate-500">
+      <div role="status" className="flex items-center justify-center gap-2 p-7 text-slate-600">
         <Loader2 size={20} className="animate-spin" />
         Loading records...
       </div>
@@ -186,18 +226,11 @@ export function State({ query }) {
 
   if (query.error) {
     return (
-      <div className="flex flex-wrap items-center gap-3 rounded-lg bg-red-50 p-4 text-red-700">
-        <AlertCircle size={20} />
-
-        <span>{query.error}</span>
-
-        <button
-          className="underline ml-auto"
-          onClick={query.reload}
-        >
-          Retry
-        </button>
-      </div>
+      <Notice tone="danger" title="Couldn’t load records" action={
+        <button type="button" className="btn-secondary" onClick={query.reload}>Retry</button>
+      }>
+        {query.error}
+      </Notice>
     );
   }
 
@@ -234,7 +267,8 @@ export function SearchInput({
         value={value}
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
-        className="w-full rounded-lg border border-slate-200 bg-white py-2.5 pl-10 pr-3 text-sm outline-none focus:border-blue-500"
+        aria-label={placeholder}
+        className="h-10 pl-9"
       />
     </div>
   );
@@ -251,7 +285,8 @@ export function FilterSelect({
     <select
       value={value}
       onChange={(e) => onChange(e.target.value)}
-      className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-blue-500"
+      aria-label={placeholder}
+      className="h-10"
     >
       <option value="">{placeholder}</option>
 
@@ -297,11 +332,12 @@ export function Pagination({
       <div className="flex flex-wrap items-center gap-3">
         {onPageSizeChange && (
           <select
+            aria-label="Rows per page"
             value={pageSize}
             onChange={(e) =>
               onPageSizeChange(Number(e.target.value))
             }
-            className="rounded-lg border border-slate-200 px-2 py-2 text-sm"
+            className="w-auto"
           >
             {[5, 10, 20, 50].map((size) => (
               <option key={size} value={size}>
@@ -314,8 +350,9 @@ export function Pagination({
         <button
           type="button"
           disabled={currentPage <= 1}
+          aria-label="Previous page"
           onClick={() => onPageChange(currentPage - 1)}
-          className="rounded-lg border border-slate-200 p-2 disabled:opacity-40"
+          className="btn-secondary"
         >
           <ChevronLeft size={18} />
         </button>
@@ -327,8 +364,9 @@ export function Pagination({
         <button
           type="button"
           disabled={currentPage >= totalPages}
+          aria-label="Next page"
           onClick={() => onPageChange(currentPage + 1)}
-          className="rounded-lg border border-slate-200 p-2 disabled:opacity-40"
+          className="btn-secondary"
         >
           <ChevronRight size={18} />
         </button>
@@ -338,7 +376,7 @@ export function Pagination({
 }
 
 // Reusable table
-export function Table({ items, columns, actions }) {
+export function Table({ items, columns, actions, emptyMessage }) {
   const normalized = columns.map((c) =>
     typeof c === "string"
       ? { key: c, label: formatLabel(c) }
@@ -390,6 +428,7 @@ export function Table({ items, columns, actions }) {
             {normalized.map((c) => (
               <th
                 key={c.key}
+                scope="col"
                 className="px-4 py-3 font-semibold whitespace-nowrap"
               >
                 {c.label}
@@ -397,7 +436,7 @@ export function Table({ items, columns, actions }) {
             ))}
 
             {actions && (
-              <th className="px-4 py-3">Actions</th>
+              <th scope="col" className="px-4 py-3">Actions</th>
             )}
           </tr>
         </thead>
@@ -409,7 +448,7 @@ export function Table({ items, columns, actions }) {
               className="hover:bg-slate-50 transition-colors"
             >
               {normalized.map((c) => (
-                <td key={c.key} className="px-4 py-4">
+                <td key={c.key} className="px-4 py-3">
                   {c.render
                     ? c.render(r)
                     : renderValue(r[c.key], c.key)}
@@ -417,7 +456,7 @@ export function Table({ items, columns, actions }) {
               ))}
 
               {actions && (
-                <td className="px-4 py-4">
+                <td className="px-4 py-3">
                   {actions(r)}
                 </td>
               )}
@@ -426,7 +465,7 @@ export function Table({ items, columns, actions }) {
         </tbody>
       </table>
 
-      {!items.length && <EmptyState />}
+      {!items.length && <EmptyState message={emptyMessage} />}
     </div>
   );
 }
@@ -437,15 +476,17 @@ export function Form({
   onSubmit,
   label = "Save",
   initial = {},
+  singleColumn = false,
 }) {
   const [busy, setBusy] = useState(false);
+  const [submitError, setSubmitError] = useState("");
 
   const inputClass =
-    "mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm outline-none focus:border-blue-500";
+    "mt-1.5 min-h-10";
 
   return (
     <form
-      className="grid gap-4 md:grid-cols-2"
+      className={`grid gap-4 ${singleColumn ? "" : "md:grid-cols-2"}`}
       onSubmit={async (e) => {
         e.preventDefault();
 
@@ -464,12 +505,13 @@ export function Form({
           }
         }
 
+        setSubmitError("");
         setBusy(true);
 
         try {
           await onSubmit(values);
         } catch (e) {
-          toast.error(errorText(e));
+          setSubmitError(errorText(e));
         } finally {
           setBusy(false);
         }
@@ -479,7 +521,7 @@ export function Form({
         <label
           key={f.name}
           className={`text-sm font-medium text-slate-700 ${
-            f.fullWidth ? "md:col-span-2" : ""
+            f.fullWidth && !singleColumn ? "md:col-span-2" : ""
           }`}
         >
           {f.label || formatLabel(f.name)}
@@ -528,17 +570,21 @@ export function Form({
               min={f.min}
               max={f.max}
               placeholder={f.placeholder}
+              autoComplete={f.autoComplete}
               disabled={busy}
             />
           )}
         </label>
       ))}
 
-      <div className="md:col-span-2">
+      <div className={singleColumn ? undefined : "md:col-span-2"}>
+        {submitError && (
+          <div className="mb-3"><Notice tone="danger" title="Couldn’t submit">{submitError}</Notice></div>
+        )}
         <button
           type="submit"
           disabled={busy}
-          className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
+          className="btn"
         >
           {busy && (
             <Loader2 size={16} className="animate-spin" />
