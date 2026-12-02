@@ -1,13 +1,43 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const { Layer, LayerCuringTime, Approval } = require("../src/models");
 
 const {
     validateChainage,
     hasOverlap,
     mergeIntervals,
     getMissingIntervals,
-    isRangeCovered
+    isRangeCovered,
+    validatePreviousLayer
 } = require("../src/services/chainage.service");
+
+test("Submission requires cured approval across the entire stretch", async (t) => {
+    const rfi = { packageId: 1, layerId: 4, startChainage: 10000, endChainage: 10500 };
+    const hoursAgo = hours => new Date(Date.now() - hours * 3600000);
+    const approvals = [
+        { startChainage: 10000, endChainage: 10300, createdAt: hoursAgo(25) },
+        { startChainage: 10200, endChainage: 10500, createdAt: hoursAgo(23) }
+    ];
+    t.mock.method(Layer, "findByPk", async () => ({ sequence: 4 }));
+    t.mock.method(Layer, "findOne", async () => ({ id: 3, name: "GSB" }));
+    const rule = t.mock.method(LayerCuringTime, "findByPk", async () => ({ hours: 24 }));
+    t.mock.method(Approval, "findAll", async () => approvals);
+
+    await assert.rejects(
+        validatePreviousLayer(rfi, undefined, { enforceCuring: true }),
+        /GSB requires 24 hours.*10300 to 10500/
+    );
+    assert.equal(rule.mock.calls[0].arguments[0], 3);
+
+    await assert.doesNotReject(validatePreviousLayer(rfi));
+    approvals[1].createdAt = hoursAgo(25);
+    await assert.doesNotReject(validatePreviousLayer(rfi, undefined, { enforceCuring: true }));
+    approvals.pop();
+    await assert.rejects(
+        validatePreviousLayer(rfi, undefined, { enforceCuring: true }),
+        /Missing chainage intervals: 10300 to 10500/
+    );
+});
 
 const pkg = {
     startChainage: 10000,
