@@ -73,19 +73,15 @@ const checkStatus = (rfi, status) => {
 
 // Transaction with package and RFI row locking
 const withRFITransaction = async (id, callback) => {
+    const existingRFI = await RFI.findByPk(id, {
+        attributes: ["id", "packageId"]
+    });
+    if (!existingRFI) {
+        throw createError("RFI not found", 404);
+    }
 
     return sequelize.transaction(async transaction => {
-
-        const existingRFI = await RFI.findByPk(id, {
-            attributes: ["id", "packageId"],
-            transaction
-        });
-
-        if (!existingRFI) {
-            throw createError("RFI not found", 404);
-        }
-
-        // Serialize workflow changes within a package
+        // Lock the package before establishing a snapshot of its approvals.
         const pkg = await Package.findByPk(
             existingRFI.packageId,
             {
