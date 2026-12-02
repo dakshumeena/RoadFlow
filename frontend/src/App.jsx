@@ -5,38 +5,54 @@ import {
   Navigate,
   NavLink,
   Outlet,
+  useLocation,
 } from "react-router-dom";
 
 import { useSelector, useDispatch } from "react-redux";
 import { logout } from "./features/authSlice";
 
-import { ChevronDown, LogOut, PanelLeft, PanelLeftClose, Route as RoadIcon } from "lucide-react";
+import { CalendarRange, ChevronDown, ClipboardCheck, FolderKanban, Logs, Layers3, PanelsTopLeft, LogOut, Menu, Users, X, PanelLeft, PanelLeftClose, Waypoints as RoadIcon } from "lucide-react";
 
 import Login from "./pages/Login";
 import Dashboard from "./pages/Dashboard";
 import Management from "./pages/Management";
+import Packages from "./pages/Packages";
 import Rfis from "./pages/Rfis";
 import RfiDetails from "./pages/RfiDetails";
 import Plans from "./pages/Plans";
 import Audit from "./pages/Audit";
 
 const links = [
-  ["/", "Overview"],
-  ["/rfis", "RFIs"],
-  ["/packages", "Packages"],
-  ["/plans", "Plans", ["ADMIN", "MANAGER"]],
-  ["/layers", "Layers", ["ADMIN"]],
-  ["/users", "Users", ["ADMIN"]],
-  ["/audit", "Audit", ["ADMIN"]],
+  ["/", "Overview", PanelsTopLeft],
+  ["/rfis", "RFIs", ClipboardCheck],
+  ["/packages", "Packages", FolderKanban],
+  ["/plans", "Plans", CalendarRange, ["ADMIN", "MANAGER"]],
+  ["/layers", "Layers", Layers3, ["ADMIN"]],
+  ["/users", "Users", Users, ["ADMIN"]],
+  ["/audit", "Audit", Logs, ["ADMIN"]],
 ];
 
 function Shell() {
   const { user, token } = useSelector((state) => state.auth);
   const dispatch = useDispatch();
-  const [navigationOpen, setNavigationOpen] = useState(
-    () => window.matchMedia("(min-width: 64rem)").matches,
-  );
-  const navigationToggle = useRef(null);
+  const { pathname } = useLocation();
+  const [expanded, setExpanded] = useState(true);
+  const mobileMenu = useRef(null);
+  const [mobileOpen, setMobileOpen] = useState(false);
+
+  useEffect(() => {
+    const desktop = window.matchMedia("(min-width: 64rem)");
+    const closeOnDesktop = () => { if (desktop.matches) mobileMenu.current?.close(); };
+    desktop.addEventListener("change", closeOnDesktop);
+    return () => desktop.removeEventListener("change", closeOnDesktop);
+  }, []);
+
+  useEffect(() => {
+    if (!mobileOpen) return;
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => { document.body.style.overflow = previous; };
+  }, [mobileOpen]);
   const accountMenu = useRef(null);
   const accountToggle = useRef(null);
 
@@ -66,10 +82,21 @@ function Shell() {
 
   if (!token || !user) return <Navigate to="/login" replace />;
 
-  const visibleLinks = links.filter(([, , roles]) => !roles || roles.includes(user.role));
-  function closeNavigation() {
-    setNavigationOpen(false);
-    navigationToggle.current?.focus();
+  const visibleLinks = links.filter(([, , , roles]) => !roles || roles.includes(user.role));
+  const section = visibleLinks.find(([path]) => path === pathname || (path !== "/" && pathname.startsWith(path + "/")))?.[1];
+
+  function navigation(compact, mobile = false) {
+    return <nav aria-label="Main navigation" className="space-y-1">
+      {visibleLinks.map(([path, label, Icon]) => (
+        <div key={path} className={path === "/layers" ? "mt-4 border-t border-stone-700 pt-4" : ""}>
+          <NavLink to={path} end={path === "/"} aria-label={label} title={compact ? label : undefined}
+            onClick={() => { if (mobile) mobileMenu.current.close(); }}
+            className={({ isActive }) => `flex min-h-10 items-center gap-3 rounded-lg text-[13px] font-medium transition-colors ${compact ? "justify-center" : "px-3"} ${isActive ? "bg-amber-300 text-stone-950" : "text-stone-300 hover:bg-stone-800 hover:text-white"}`}>
+            <Icon size={17} aria-hidden="true" />{!compact && label}
+          </NavLink>
+        </div>
+      ))}
+    </nav>;
   }
   function handleLogout() {
     localStorage.removeItem("token");
@@ -78,24 +105,20 @@ function Shell() {
   }
 
   return (
-    <div className="min-h-dvh" onKeyDown={(event) => {
-      if (event.key === "Escape" && navigationOpen && !event.defaultPrevented) closeNavigation();
-    }}>
+    <div className="min-h-dvh">
       <header className="sticky top-0 z-30 border-b border-stone-200 bg-white">
-        <div className="mx-auto flex h-14 items-center justify-between gap-4 px-4 sm:px-6">
-          <div className="flex items-center gap-3">
-            <button ref={navigationToggle} type="button" className="grid size-9 place-items-center rounded-lg text-stone-600 hover:bg-stone-100"
-              aria-label={navigationOpen ? "Collapse sidebar" : "Expand sidebar"}
-              aria-expanded={navigationOpen} aria-controls="roadflow-sidebar"
-              onClick={() => setNavigationOpen((open) => !open)}>
-              {navigationOpen ? <PanelLeftClose size={19} /> : <PanelLeft size={19} />}
-            </button>
+        <div className="flex h-14 items-center justify-between gap-3 px-4 sm:px-5">
+          <div className="flex min-w-0 items-center gap-3">
+            <button type="button" aria-label="Open navigation" aria-haspopup="dialog" aria-expanded={mobileOpen}
+              className="grid size-9 place-items-center rounded-lg hover:bg-stone-100 lg:hidden"
+              onClick={() => { mobileMenu.current.showModal(); setMobileOpen(true); }}><Menu size={19} /></button>
             <NavLink to="/" className="flex items-center gap-2 font-semibold tracking-tight text-stone-950">
               <span className="grid size-8 place-items-center rounded-lg bg-amber-300 text-stone-950">
                 <RoadIcon size={19} aria-hidden="true" />
               </span>
               RoadFlow
             </NavLink>
+            <span className="hidden border-l border-stone-200 pl-3 text-sm text-stone-600 sm:block">{section}{section === "RFIs" && pathname.startsWith("/rfis/") ? " / Details" : ""}</span>
           </div>
 
           <details ref={accountMenu} className="group relative">
@@ -117,29 +140,25 @@ function Shell() {
           </details>
         </div>
       </header>
-      {navigationOpen && (
-        <>
-          <button type="button" aria-label="Close sidebar" onClick={closeNavigation}
-            className="fixed inset-x-0 bottom-0 top-14 z-20 bg-stone-950/35 lg:hidden" />
-          <aside id="roadflow-sidebar" className="fixed bottom-0 left-0 top-14 z-20 w-40 overflow-y-auto border-r border-stone-200 bg-white px-2 py-2.5">
-            <nav aria-label="Main navigation" className="space-y-0.5">
-              {visibleLinks.map(([path, label]) => (
-                <NavLink key={path} to={path} end={path === "/"} onClick={() => {
-                  if (!window.matchMedia("(min-width: 64rem)").matches) closeNavigation();
-                }}
-                  className={({ isActive }) =>
-                    `block rounded-md px-2.5 py-2 text-[13px] font-medium ${
-                      isActive ? "bg-amber-100 text-stone-950" : "text-stone-600 hover:bg-stone-100 hover:text-stone-950"
-                    }`
-                  }>
-                  {label}
-                </NavLink>
-              ))}
-            </nav>
-          </aside>
-        </>
-      )}
-      <div className={navigationOpen ? "lg:pl-40" : ""}>
+      <aside id="roadflow-sidebar" className={`fixed inset-y-0 left-0 top-14 hidden flex-col bg-stone-950 px-2 py-3 lg:flex ${expanded ? "w-44" : "w-16"}`}>
+        <div className="min-h-0 flex-1 overflow-y-auto">{navigation(!expanded)}</div>
+        <button type="button" aria-label={expanded ? "Collapse sidebar" : "Expand sidebar"} aria-expanded={expanded}
+          title={expanded ? "Collapse sidebar" : "Expand sidebar"} onClick={() => setExpanded(!expanded)}
+          className={`mt-3 flex min-h-10 items-center gap-3 rounded-lg text-xs font-medium text-stone-300 hover:bg-stone-800 ${expanded ? "px-3" : "justify-center"}`}>
+          {expanded ? <PanelLeftClose size={17} /> : <PanelLeft size={17} />}
+          {expanded && "Collapse sidebar"}
+        </button>
+      </aside>
+      <dialog ref={mobileMenu} aria-label="Navigation" onClose={() => setMobileOpen(false)}
+        onClick={(event) => { if (event.target === event.currentTarget && event.clientX >= event.currentTarget.getBoundingClientRect().right) event.currentTarget.close(); }}
+        className="fixed inset-y-0 left-0 m-0 h-dvh max-h-none w-64 max-w-[85vw] bg-stone-950 p-3 text-white backdrop:bg-stone-950/40">
+        <div className="mb-4 flex items-center justify-between border-b border-stone-700 pb-3 pl-2">
+          <span className="font-semibold">RoadFlow</span>
+          <button type="button" aria-label="Close navigation" className="grid size-9 place-items-center rounded-lg hover:bg-stone-800" onClick={() => mobileMenu.current.close()}><X size={18} /></button>
+        </div>
+        {navigation(false, true)}
+      </dialog>
+      <div className={expanded ? "lg:pl-44" : "lg:pl-16"}>
         <main className="mx-auto min-w-0 max-w-[86rem] px-4 py-6 sm:px-7 lg:py-9">
           <Outlet />
         </main>
@@ -169,13 +188,7 @@ export default function App() {
 
         <Route
           path="packages"
-          element={
-            <Management
-              key="packages"
-              kind="packages"
-              editable={role === "ADMIN"}
-            />
-          }
+          element={<Packages editable={role === "ADMIN"} />}
         />
 
         {/* RFI listing */}

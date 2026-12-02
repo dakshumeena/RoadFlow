@@ -217,7 +217,7 @@ export default function Plans() {
                 accept=".csv,text/csv"
                 required
                 disabled={busy}
-                className="block w-full max-w-lg rounded-lg border border-slate-300 p-2 text-sm file:mr-4 file:rounded-md file:border-0 file:bg-amber-100 file:px-4 file:py-2 file:font-medium file:text-stone-900"
+                className="block max-w-lg file:mr-4 file:rounded-md file:border-0 file:bg-amber-100 file:px-4 file:py-2 file:font-medium file:text-stone-900"
               />
 
               <button

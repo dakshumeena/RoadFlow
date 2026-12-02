@@ -1,7 +1,7 @@
 @import "tailwindcss";
 
 @theme {
-    --font-sans: "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+    --font-sans: "DM Sans", "Segoe UI", system-ui, sans-serif;
     --color-slate-50: #faf9f7;
     --color-slate-100: #f2f0ec;
     --color-slate-200: #e7e3dc;
@@ -24,13 +24,18 @@
         @apply cursor-pointer;
     }
 
-    :where(a, button, input, textarea):focus-visible {
+    :where(a, button):focus-visible {
         @apply outline-2 outline-offset-2 outline-amber-700;
     }
 
     input:not([type="checkbox"]):not([type="radio"]),
     textarea {
-        @apply w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm;
+        @apply w-full rounded-lg border-0 bg-stone-100 px-3 py-2 text-sm outline-none transition-colors;
+    }
+
+    input:not([type="checkbox"]):not([type="radio"]):focus,
+    textarea:focus {
+        @apply bg-amber-100 outline-none shadow-none;
     }
 
     select {
@@ -42,12 +47,18 @@
         background-repeat: no-repeat;
     }
 
+    input::-webkit-datetime-edit-field:focus {
+        background: var(--color-amber-200);
+        color: var(--color-stone-950);
+        outline: none;
+    }
+
     select:enabled {
         @apply cursor-pointer hover:bg-stone-200;
     }
 
     select:focus-visible {
-        @apply bg-amber-100;
+        @apply bg-amber-100 outline-none shadow-none;
     }
 
     select:disabled {
@@ -135,6 +146,10 @@
     select:focus-visible {
         outline: 2px solid Highlight;
     }
+
+    :where(input, textarea):focus-visible {
+        outline: 2px solid Highlight;
+    }
 }
 
 @layer components {
@@ -192,5 +207,43 @@
         scroll-behavior: auto !important;
         animation-duration: 0.01ms !important;
         transition-duration: 0.01ms !important;
+    }
+}
+
+@layer components {
+    .lucide {
+        stroke-width: 1.65;
+        flex-shrink: 0;
+    }
+    .stretch-lane {
+        background-image: linear-gradient(to right, #e7e5e4 1px, transparent 1px);
+        background-size: 25% 100%;
+    }
+    .stretch-segment {
+        border: 2px solid white;
+        border-radius: 9px;
+        background: var(--segment-color);
+        color: white;
+        box-shadow: inset 0 -2px rgb(0 0 0 / 18%);
+        transition: background 120ms ease, box-shadow 120ms ease;
+    }
+    .stretch-segment:hover,
+    .stretch-segment[aria-pressed="true"] {
+        filter: brightness(1.08);
+        outline: 2px solid #292524;
+        outline-offset: 1px;
+        z-index: 2;
+    }
+    .stretch-segment:focus-visible {
+        outline: 2px solid #292524;
+        outline-offset: 1px;
+        z-index: 3;
+    }
+    .stretch-segment[data-status="DRAFT"],
+    .stretch-segment[data-status="NOT_STARTED"] {
+        color: #292524;
+    }
+    .stretch-segment[data-status="REVOKED"] {
+        background-image: repeating-linear-gradient(135deg, transparent 0 7px, rgb(255 255 255 / 12%) 7px 9px);
     }
 }

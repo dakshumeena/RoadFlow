@@ -74,7 +74,7 @@ function PartialApprovalForm({ r, onSubmit }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
-  const inputClass = "w-full rounded-lg border border-slate-300 p-2.5 text-sm";
+  const inputClass = "min-h-10";
 
   function update(index, field, value) {
     setIntervals((prev) =>
@@ -375,7 +375,7 @@ function RevokeApprovalDialog({ approval, onCancel, onConfirm }) {
           autoFocus
           disabled={pending}
           placeholder="For example, the compaction test failed."
-          className="mt-1 w-full rounded-lg border border-slate-300 p-2.5 text-sm"
+          className="mt-1"
         />
         {error && <p role="alert" className="mt-2 text-sm text-red-700">{error}</p>}
         <div className="mt-5 flex flex-wrap justify-end gap-2">
@@ -690,27 +690,26 @@ function Details({ id }) {
       )}
       {action && actions.includes(action) && (
         <Section title={labels[action]} Icon={ClipboardList}>
-          <p className="mb-4 text-sm text-slate-600">
-            {action === "resubmit"
-              ? "Generate missing revision drafts. Drafts must be submitted separately."
-              : `Confirm ${labels[action].toLowerCase()}.`}
-          </p>
+          {action === "resubmit" && <p className="mb-4 text-sm text-slate-600">
+            Generate missing revision drafts. Submit each draft separately.
+          </p>}
           {action === "partial" ? (
             <PartialApprovalForm key={r.id} r={r} onSubmit={handle} />
           ) : (
             <Form
               key={action}
               fields={fields}
-              label={`Confirm ${labels[action]}`}
+              label={labels[action]}
+              onCancel={() => setAction("")}
               onSubmit={handle}
             />
           )}
-          <button
+          {action === "partial" && <button
             type="button" className="btn-secondary mt-3"
             onClick={() => setAction("")}
           >
             Cancel
-          </button>
+          </button>}
         </Section>
       )}
       <div className="grid gap-6 xl:grid-cols-3">

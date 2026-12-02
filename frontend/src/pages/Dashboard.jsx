@@ -1,6 +1,6 @@
 import { useEffect, useState, useRef } from "react";
 import { toPng } from "html-to-image";
-import { Activity, ArrowUpRight, BarChart3, Clock, Download, Hourglass, ShieldAlert, TriangleAlert } from "lucide-react";
+import { Activity, ClipboardList, Route, ArrowUpRight, BarChart3, Clock, Download, Hourglass, ShieldAlert, TriangleAlert } from "lucide-react";
 import { useSelector } from "react-redux";
 import { Link } from "react-router-dom";
 import {
@@ -41,14 +41,14 @@ const metricLabels = {
   scheduleVariance: "Schedule variance",
 };
 const chainageColors = {
-  DRAFT: "#a24b22",
-  SUBMITTED: "#2356a4",
-  SCHEDULED: "#7544a5",
-  INSPECTED: "#137689",
-  APPROVED: "#18834f",
-  REJECTED: "#b63743",
-  REVOKED: "#4c4944",
-  NOT_STARTED: "#dedbd3",
+  DRAFT: "#facc15",
+  SUBMITTED: "#1d4ed8",
+  SCHEDULED: "#7e22ce",
+  INSPECTED: "#0e7490",
+  APPROVED: "#15803d",
+  REJECTED: "#b91c1c",
+  REVOKED: "#292524",
+  NOT_STARTED: "#e7e5e4",
 };
 
 function formatMetric(key, value) {
@@ -135,12 +135,14 @@ export default function Dashboard() {
   const primaryKeys = ["totalRFIs", "pendingRFIs", "totalApprovedLength", "progressPercentage"];
   const primaryMetrics = primaryKeys.flatMap((key) => numericMetrics.filter(([name]) => name === key));
   const secondaryMetrics = numericMetrics.filter(([key]) => !primaryKeys.includes(key));
-  const renderMetric = ([key, value]) => (
-    <div className="metric" key={key}>
-      <dt className="metric-label">{metricLabels[key] || formatLabel(key)}</dt>
-      <dd className="metric-value">{formatMetric(key, value)}</dd>
-    </div>
-  );
+  function selectPackage(id) {
+    setPackageChoice(id);
+    setStretch(null);
+    setSelectedLayer("");
+    setPdfError("");
+    setPngError("");
+  }
+  const metricIcons = { totalRFIs: ClipboardList, pendingRFIs: Clock, totalApprovedLength: Route, progressPercentage: Activity };
   const progressLayers = rows(p.data, "progress");
 
   const activeLayer =
@@ -237,13 +239,7 @@ export default function Dashboard() {
           <select
             className="mt-1"
             value={pkg}
-            onChange={(event) => {
-              setPackageChoice(event.target.value);
-              setStretch(null);
-              setSelectedLayer("");
-              setPdfError("");
-              setPngError("");
-            }}
+            onChange={(event) => selectPackage(event.target.value)}
           >
             <option value="">All packages</option>
             {packageOptions.map((item) => (
@@ -265,13 +261,47 @@ export default function Dashboard() {
         ))}
       </div>
       {view === "overview" && (
-      <div className={`grid items-start gap-5 ${numericMetrics.length ? "xl:grid-cols-[minmax(0,1fr)_19rem]" : ""}`}>
-     <section className="panel">
+      <div className="space-y-5">
+        {numericMetrics.length > 0 && (
+          <section aria-label="Progress summary" className="overflow-hidden rounded-xl border border-stone-200 bg-white">
+            <dl className="grid grid-cols-2 md:grid-cols-4">
+              {primaryMetrics.map(([key, value]) => {
+                const Icon = metricIcons[key];
+                const progress = key === "progressPercentage";
+                return (
+                  <div key={key} className={`min-w-0 p-4 sm:p-5 ${progress ? "bg-stone-900 text-white" : "text-stone-900"}`}>
+                    <dt className="flex items-center gap-2 text-xs font-medium"><Icon size={15} aria-hidden="true" />{metricLabels[key]}</dt>
+                    <dd className="mt-3 text-2xl font-semibold tracking-tight tabular-nums sm:text-3xl">{formatMetric(key, value)}</dd>
+                    {progress && <div aria-hidden="true" className="mt-2 h-1 overflow-hidden rounded-full bg-stone-700"><div className="h-full bg-amber-300" style={{width: `${Math.min(100, Math.max(0, value))}%`}} /></div>}
+                  </div>
+                );
+              })}
+            </dl>
+            {secondaryMetrics.length > 0 && <details className="border-t border-stone-200 px-4 py-3 sm:px-5">
+              <summary className="w-fit cursor-pointer text-sm font-medium text-stone-600">More project metrics</summary>
+              <dl className="mt-3 grid grid-cols-2 gap-3 md:grid-cols-4">
+                {secondaryMetrics.map(([key, value]) => <div className="metric" key={key}><dt className="metric-label">{metricLabels[key] || formatLabel(key)}</dt><dd className="mt-1 font-semibold">{formatMetric(key, value)}</dd></div>)}
+              </dl>
+            </details>}
+          </section>
+        )}
+        {!pkg ? <section className="panel">
+          <h2>Packages</h2>
+          {!packages.loading && !packages.error && (packageOptions.length ? <ul className="divide-y divide-stone-100">
+            {packageOptions.map((item) => <li key={item.id}>
+              <button type="button" onClick={() => selectPackage(String(item.id))} className="flex w-full items-center gap-3 rounded-lg px-2 py-3 text-left hover:bg-stone-50">
+                <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-stone-100"><Route size={16} /></span>
+                <span className="min-w-0 flex-1"><span className="block break-words font-semibold">{item.name}</span><span className="text-xs text-stone-600">{item.code} · {formatChainage(item.startChainage)}–{formatChainage(item.endChainage)}</span></span>
+                <span className="hidden text-xs font-medium text-stone-600 sm:block">View stretches</span><ArrowUpRight size={15} />
+              </button>
+            </li>)}
+          </ul> : <p className="text-sm text-stone-600">No packages available.</p>)}
+        </section> : <section className="panel">
 
     <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
 
         <div>
-          <h2 className="mb-0">Chainage strip</h2>
+          <h2 className="mb-0">Stretch map</h2>
           {pkg && <p className="mt-1 text-xs text-stone-600">Select a stretch to see its RFIs.</p>}
         </div>
 
@@ -330,64 +360,55 @@ export default function Dashboard() {
           <WaitingApprovalBadge />
         </div>
         {end > start && layers.length ? (
-          layers.map((l, i) => (
-            <div key={l.id ?? i} className="flex items-center gap-3 mb-3">
-              <span className="w-12 shrink-0 text-xs font-semibold text-slate-600 sm:w-16" title={l.name || l.layerName}>
-                {shortLayerNames[l.name || l.layerName] || l.name || l.layerName}
-              </span>
-              <div className="relative h-7 min-w-0 flex-1 rounded bg-slate-200">
-                {(l.segments || []).map((x, j) => (
-                  <button
-                    key={j}
-                    type="button"
-                    title={`${formatChainage(x.startChainage)}–${formatChainage(x.endChainage)} · ${x.length} m · ${x.status.replaceAll("_", " ")}${x.atRisk ? " · At risk" : ""}${x.waitingForApproval ? " · Waiting for lower-layer approval" : ""}`}
-                    onClick={(event) => {
-                      stretchTrigger.current = event.currentTarget;
-                      setStretch({
-                        ...x,
-                        layerId: l.layerId ?? l.id,
-                        layerName: l.layerName || l.name,
-                      });
-                    }}
-                    aria-pressed={stretch?.layerId === (l.layerId ?? l.id) &&
-                      stretch?.startChainage === x.startChainage && stretch?.endChainage === x.endChainage}
-                    className={`absolute grid h-full place-items-center border border-white
-cursor-pointer hover:brightness-110
-hover:ring-2 hover:ring-stone-900 hover:z-10 ${x.atRisk || x.waitingForApproval ? "z-[1]" : ""}`}
-                    style={{
-                      left: `${(100 * (x.startChainage - start)) / (end - start)}%`,
-                      width: `${(100 * (x.endChainage - x.startChainage)) / (end - start)}%`,
-                      background: chainageColors[x.status] || chainageColors.NOT_STARTED,
-                    }}
-                  >
-                    {(x.atRisk || x.waitingForApproval) && (
-                      <span className="pointer-events-none absolute top-1/2 left-1/2 flex -translate-1/2 gap-0.5" aria-hidden="true">
-                        {x.atRisk && (
-                          <span className="grid size-4 place-items-center rounded bg-amber-100 text-amber-950">
-                            <ShieldAlert size={11} />
-                          </span>
-                        )}
-                        {x.waitingForApproval && (
-                          <span className="grid size-4 place-items-center rounded bg-violet-100 text-violet-950">
-                            <Hourglass size={11} />
-                          </span>
-                        )}
-                      </span>
-                    )}
-                  </button>
-                ))}
-              </div>
-            </div>
-          ))
-        ) : (
-          !c.loading && !c.error && <p className="text-stone-600">{pkg ? "No chainage data for this package." : "Choose a package to view its chainage strip."}</p>
-        )}
-        {end > start && (
-          <div className="ml-[3.75rem] flex justify-between text-xs text-slate-500 tabular-nums sm:ml-[4.75rem]">
-            <span>{formatChainage(start)}</span>
-            <span>{formatChainage(end)}</span>
+          <div className="space-y-3">
+            {layers.map((layer, index) => {
+              const layerId = layer.layerId ?? layer.id;
+              const name = layer.layerName || layer.name;
+              const segments = layer.segments || [];
+              const active = stretch?.layerId === layerId;
+              function openSegment(segment, trigger) {
+                stretchTrigger.current = trigger;
+                setStretch({ ...segment, layerId, layerName: name });
+              }
+              return (
+                <div key={layerId ?? index} className="rounded-xl bg-stone-50 p-3 sm:p-4">
+                  <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                    <h3 className="text-sm font-semibold" title={name}>{shortLayerNames[name] || name}</h3>
+                    <select aria-label={`Choose a ${name} stretch`} className="max-w-full sm:max-w-72"
+                      value={active ? String(segments.findIndex(x => x.startChainage === stretch.startChainage && x.endChainage === stretch.endChainage)) : ""}
+                      onChange={event => { if (event.target.value !== "") openSegment(segments[Number(event.target.value)], event.currentTarget); }}>
+                      <option value="">Choose a stretch</option>
+                      {segments.map((segment, i) => <option key={i} value={i}>
+                        {formatChainage(segment.startChainage)} – {formatChainage(segment.endChainage)} · {formatLabel(segment.status)}{segment.atRisk ? " · At risk" : ""}{segment.waitingForApproval ? " · Waiting for approval" : ""}
+                      </option>)}
+                    </select>
+                  </div>
+                  <div className="stretch-lane relative h-14">
+                    {segments.map((segment, i) => {
+                      const width = 100 * (segment.endChainage - segment.startChainage) / (end - start);
+                      const label = `${formatChainage(segment.startChainage)} to ${formatChainage(segment.endChainage)}, ${formatLabel(segment.status)}${segment.atRisk ? ", at risk" : ""}${segment.waitingForApproval ? ", waiting for approval" : ""}`;
+                      return <button key={i} type="button" title={label} aria-label={label}
+                        aria-pressed={active && stretch.startChainage === segment.startChainage && stretch.endChainage === segment.endChainage}
+                        onClick={event => openSegment(segment, event.currentTarget)}
+                        className="stretch-segment absolute top-1 bottom-1 flex items-center justify-center gap-1"
+                        data-status={segment.status}
+                        style={{left: `${100 * (segment.startChainage - start) / (end - start)}%`, width: `${width}%`, "--segment-color": chainageColors[segment.status] || chainageColors.NOT_STARTED}}>
+                        {width >= 14 && <span aria-hidden="true" className="hidden truncate px-1 text-[11px] font-semibold sm:block">{formatLabel(segment.status)}</span>}
+                        {(segment.atRisk || segment.waitingForApproval) && <span aria-hidden="true" className="absolute -top-2 right-0 flex gap-0.5">
+                          {segment.atRisk && <span className="rounded bg-amber-200 p-1 text-amber-950"><ShieldAlert size={12} /></span>}
+                          {segment.waitingForApproval && <span className="rounded bg-violet-100 p-1 text-violet-950"><Hourglass size={12} /></span>}
+                        </span>}
+                      </button>;
+                    })}
+                  </div>
+                  <div className="mt-1 flex justify-between text-[10px] text-stone-500 tabular-nums">
+                    {[0, 0.25, 0.5, 0.75, 1].map(fraction => <span key={fraction}>{formatChainage(Math.round(start + (end - start) * fraction))}</span>)}
+                  </div>
+                </div>
+              );
+            })}
           </div>
-        )}
+        ) : !c.loading && !c.error && <p className="text-stone-600">No stretch data for this package.</p>}
         </div>
         {stretch && (
           <div className="mt-5 rounded-xl border border-slate-200 bg-slate-50 p-5">
@@ -558,25 +579,7 @@ hover:ring-2 hover:ring-stone-900 hover:z-10 ${x.atRisk || x.waitingForApproval 
             </div>
           </div>
         )}
-      </section>
-      {numericMetrics.length > 0 && (
-        <section aria-label="Progress summary" className="panel self-start">
-          <h2>Progress summary</h2>
-          <dl className="grid grid-cols-2 gap-x-4 gap-y-3">
-            {primaryMetrics.map(renderMetric)}
-          </dl>
-          {secondaryMetrics.length > 0 && (
-            <dl className="mt-4 grid grid-cols-2 gap-3 border-t border-stone-200 pt-4">
-              {secondaryMetrics.map(([key, value]) => (
-                <div key={key}>
-                  <dt className="metric-label">{metricLabels[key] || formatLabel(key)}</dt>
-                  <dd className="mt-0.5 font-semibold text-slate-900 tabular-nums">{formatMetric(key, value)}</dd>
-                </div>
-              ))}
-            </dl>
-          )}
-        </section>
-      )}
+      </section>}
       </div>
       )}
       {view === "reports" && (
@@ -659,7 +662,7 @@ hover:ring-2 hover:ring-stone-900 hover:z-10 ${x.atRisk || x.waitingForApproval 
                       setHistoricalDate(e.target.value);
                       setPdfError("");
                     }}
-                    className="border rounded-lg p-2 max-w-xs"
+                    className="max-w-xs"
                   />
                 </div>
 
@@ -786,7 +789,7 @@ hover:ring-2 hover:ring-stone-900 hover:z-10 ${x.atRisk || x.waitingForApproval 
                           {item.packageName} ? {item.layerName}{item.nextLayerName ? ` ? ${item.nextLayerName}` : ""}
                         </p>
                         <p className="mt-0.5 text-xs text-stone-600 tabular-nums">
-                          {formatChainage(item.startChainage)}?{formatChainage(item.endChainage)} ? {item.length} m
+                          {formatChainage(item.startChainage)}–{formatChainage(item.endChainage)} · {item.length} m
                         </p>
                       </div>
                       <div className="ml-9 flex flex-wrap items-center gap-2 sm:ml-0">

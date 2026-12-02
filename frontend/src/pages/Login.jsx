@@ -20,6 +20,7 @@ export default function Login() {
         <section className="p-6 sm:p-8">
           <h1 className="mb-5">Sign in</h1>
         <Form
+          fullWidthSubmit
           singleColumn
           fields={[
             { name: "email", type: "email", autoComplete: "username" },

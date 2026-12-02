@@ -28,9 +28,9 @@ export function RiskBadge() {
 
 export function WaitingApprovalBadge() {
   return (
-    <span className="inline-flex items-center gap-1.5 rounded-md bg-violet-100 px-2 py-1 text-xs font-semibold text-violet-950">
+    <span title="Waiting for lower-layer approval" aria-label="Waiting for lower-layer approval" className="inline-flex items-center gap-1.5 rounded-md bg-violet-100 px-2 py-1 text-xs font-semibold text-violet-950">
       <Hourglass size={12} aria-hidden="true" />
-      Waiting for lower-layer approval
+      Awaiting approval
     </span>
   );
 }
@@ -259,7 +259,7 @@ export function SearchInput({
     <div className="relative w-full">
       <Search
         size={18}
-        className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
+        className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
       />
 
       <input
@@ -268,7 +268,7 @@ export function SearchInput({
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
         aria-label={placeholder}
-        className="h-10 pl-9"
+        className="h-10 pl-10"
       />
     </div>
   );
@@ -329,7 +329,7 @@ export function Pagination({
         Showing {start}–{end} of {total} records
       </p>
 
-      <div className="flex flex-wrap items-center gap-3">
+      <div className="flex flex-wrap items-center gap-2">
         {onPageSizeChange && (
           <select
             aria-label="Rows per page"
@@ -477,6 +477,8 @@ export function Form({
   label = "Save",
   initial = {},
   singleColumn = false,
+  onCancel,
+  fullWidthSubmit = false,
 }) {
   const [busy, setBusy] = useState(false);
   const [submitError, setSubmitError] = useState("");
@@ -520,7 +522,7 @@ export function Form({
       {fields.map((f) => (
         <label
           key={f.name}
-          className={`text-sm font-medium text-slate-700 ${
+          className={`min-w-0 text-sm font-medium text-slate-700 ${
             f.fullWidth && !singleColumn ? "md:col-span-2" : ""
           }`}
         >
@@ -581,10 +583,11 @@ export function Form({
         {submitError && (
           <div className="mb-3"><Notice tone="danger" title="Couldn’t submit">{submitError}</Notice></div>
         )}
+        <div className="flex flex-wrap items-center gap-2">
         <button
           type="submit"
           disabled={busy}
-          className="btn"
+          className={fullWidthSubmit ? "btn w-full" : "btn"}
         >
           {busy && (
             <Loader2 size={16} className="animate-spin" />
@@ -592,6 +595,8 @@ export function Form({
 
           {busy ? "Saving..." : label}
         </button>
+          {onCancel && <button type="button" disabled={busy} className="btn-secondary" onClick={onCancel}>Cancel</button>}
+        </div>
       </div>
     </form>
   );
