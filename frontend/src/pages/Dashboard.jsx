@@ -95,12 +95,14 @@ export default function Dashboard() {
   const start = Number(selected?.startChainage ?? c.data?.startChainage),
     end = Number(selected?.endChainage ?? c.data?.endChainage);
   const colors = {
-    APPROVED: "#16a34a",
-    SUBMITTED: "#2563eb",
-    UNDER_INSPECTION: "#f59e0b",
-    REJECTED: "#dc2626",
+    DRAFT: "#e1e807",
+    APPROVED: "#07ba0a",
+    SUBMITTED: "#074cba",
+    UNDER_INSPECTION: "#ba5e07",
+    REJECTED: "#ba0707",
     NOT_STARTED: "#cbd5e1",
   };
+  const shortLayerNames = { Embankment: "Emb.", Subgrade: "Subg." };
 
   const downloadWeeklyPDF = async () => {
     if (!pkg || !historicalDate) return;
@@ -426,7 +428,9 @@ export default function Dashboard() {
         {end > start && layers.length ? (
           layers.map((l, i) => (
             <div key={l.id ?? i} className="flex items-center gap-3 mb-3">
-              <span className="w-24 text-sm">{l.name || l.layerName}</span>
+              <span className="w-24 text-sm" title={l.name || l.layerName}>
+                {shortLayerNames[l.name || l.layerName] || l.name || l.layerName}
+              </span>
               <div className="relative bg-slate-300 h-8 flex-1 rounded">
                 {(l.segments || []).map((x, j) => (
                   <button
