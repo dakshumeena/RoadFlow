@@ -522,7 +522,8 @@ if (rfi.parentRfiId === null) {
 }
                     await validatePreviousLayer(
                         rfi,
-                        transaction
+                        transaction,
+                        { enforceCuring: true }
                     );
 
                     await validateOverlap(
