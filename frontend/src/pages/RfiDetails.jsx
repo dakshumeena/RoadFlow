@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useSelector } from "react-redux";
-import { Link, useParams } from "react-router-dom";
+import { Link, useLocation, useParams } from "react-router-dom";
 import {
   ArrowLeft,
   History,
@@ -26,6 +26,7 @@ import {
   formatChainage,
   RiskBadge,
   WaitingApprovalBadge,
+  Notice,
   errorText,
   formatLabel,
   EmptyState,
@@ -41,13 +42,11 @@ const labels = {
   partial: "Partial Approval",
   resubmit: "Generate Missing Revisions",
 };
-const button =
-  "inline-flex rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-700";
 function Section({ title, Icon, children }) {
   return (
-    <section className="rounded-xl border border-slate-200 bg-white p-5">
-      <h2 className="mb-5 flex items-center gap-2 text-lg font-semibold">
-        <Icon size={20} className="text-blue-600" />
+    <section className="panel">
+      <h2 className="mb-4 flex items-center gap-2">
+        <Icon size={17} className="text-stone-600" aria-hidden="true" />
         {title}
       </h2>
       {children}
@@ -56,7 +55,7 @@ function Section({ title, Icon, children }) {
 }
 function Item({ label, value }) {
   return (
-    <div className="rounded-lg bg-slate-50 p-4">
+    <div className="min-w-0 border-b border-stone-100 px-1 py-2.5">
       <p className="text-xs text-slate-500">{label}</p>
       <p className="mt-1 break-words font-semibold">{value ?? "—"}</p>
     </div>
@@ -217,7 +216,7 @@ function PartialApprovalForm({ r, onSubmit }) {
                 type="button"
                 disabled={busy}
                 onClick={() => removeInterval(index)}
-                className="text-sm font-medium text-red-600"
+                className="btn-danger-soft"
               >
                 Remove
               </button>
@@ -269,7 +268,6 @@ function PartialApprovalForm({ r, onSubmit }) {
               value={item.status}
               disabled={busy}
               onChange={(e) => update(index, "status", e.target.value)}
-              className={inputClass}
             >
               <option value="APPROVED">Approved</option>
 
@@ -299,7 +297,7 @@ function PartialApprovalForm({ r, onSubmit }) {
         type="button"
         disabled={busy}
         onClick={addInterval}
-        className="rounded-lg border border-blue-600 px-4 py-2 text-sm font-semibold text-blue-600 hover:bg-blue-50"
+        className="btn-secondary"
       >
         + Add Interval
       </button>
@@ -314,7 +312,7 @@ function PartialApprovalForm({ r, onSubmit }) {
         <button
           type="submit"
           disabled={busy}
-          className="rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
+          className="btn"
         >
           {busy ? "Saving..." : "Confirm Partial Approval"}
         </button>
@@ -381,10 +379,10 @@ function RevokeApprovalDialog({ approval, onCancel, onConfirm }) {
         />
         {error && <p role="alert" className="mt-2 text-sm text-red-700">{error}</p>}
         <div className="mt-5 flex flex-wrap justify-end gap-2">
-          <button type="button" disabled={pending} onClick={onCancel} className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold hover:bg-slate-50 disabled:opacity-50">
+          <button type="button" disabled={pending} onClick={onCancel} className="btn-secondary">
             Cancel
           </button>
-          <button type="submit" disabled={pending} className="rounded-lg bg-red-700 px-4 py-2 text-sm font-semibold text-white hover:bg-red-800 disabled:opacity-50">
+          <button type="submit" disabled={pending} className="btn-danger">
             {pending ? "Revoking…" : "Revoke approval"}
           </button>
         </div>
@@ -398,6 +396,8 @@ export default function RfiDetails() {
   return <Details key={id} id={id} />;
 }
 function Details({ id }) {
+  const { state } = useLocation();
+  const listLocation = state?.from?.pathname === "/rfis" ? state.from : "/rfis";
   const user = useSelector((s) => s.auth.user);
   const detail = useData(`${E.rfis}/${id}`);
   const approvalsQuery = useData(E.approvals(id));
@@ -418,7 +418,7 @@ function Details({ id }) {
     ]);
   const back = (
     <Link
-      to="/rfis"
+      to={listLocation}
       className="inline-flex items-center gap-2 text-sm text-slate-500"
     >
       <ArrowLeft size={18} />
@@ -625,10 +625,10 @@ function Details({ id }) {
   return (
     <div className="space-y-6">
       {back}
-      <div className="flex flex-wrap items-center justify-between gap-4">
+      <div className="panel flex flex-wrap items-center justify-between gap-4 border-l-4 border-l-amber-400">
         <div>
           <div className="flex flex-wrap items-center gap-3">
-            <h1 className="text-3xl font-bold">{r.rfiNumber}</h1>
+            <h1 className="mb-0 break-all text-xl sm:text-2xl">{r.rfiNumber}</h1>
             <StatusBadge status={r.status} />
             {r.atRisk && <RiskBadge />}
             {r.missingPreviousLayer && <WaitingApprovalBadge />}
@@ -641,15 +641,9 @@ function Details({ id }) {
           {actions.map((a) => (
             <button
               key={a}
-              className={`inline-flex rounded-lg px-4 py-2.5
-    text-sm font-semibold text-white
-    ${
-      a === "approve"
-        ? "bg-green-600 hover:bg-green-700"
-        : a === "reject"
-          ? "bg-red-600 hover:bg-red-700"
-          : "bg-blue-600 hover:bg-blue-700"
-    }`}
+              className={a === "reject"
+                ? "btn-danger-soft"
+                : a === "partial" ? "btn-secondary" : "btn"}
               onClick={() => setAction(a)}
             >
               {labels[a]}
@@ -657,12 +651,19 @@ function Details({ id }) {
           ))}
         </div>
       </div>
-      {r.missingPreviousLayer && (
-        <p className="rounded-lg border border-sky-200 bg-sky-50 p-3 text-sm text-sky-950">
-          This draft can be saved. To submit it, get {r.missingPreviousLayer.name} approved across{" "}
-          {r.missingPreviousLayer.ranges.map(({ startChainage, endChainage }) =>
+      {r.atRisk && (
+        <Notice tone="risk" title="Lower-layer approval revoked">
+          Approval coverage still needs to be restored across{" "}
+          {r.riskRanges.map(({ startChainage, endChainage }) =>
             `${formatChainage(startChainage)}–${formatChainage(endChainage)}`).join(", ")}.
-        </p>
+        </Notice>
+      )}
+      {r.missingPreviousLayer && (
+        <Notice tone="waiting" title="Draft is waiting for approval">
+          Approve {r.missingPreviousLayer.name} across{" "}
+          {r.missingPreviousLayer.ranges.map(({ startChainage, endChainage }) =>
+            `${formatChainage(startChainage)}–${formatChainage(endChainage)}`).join(", ")} before submitting.
+        </Notice>
       )}
       {eligible && <State query={revisionsQuery} />}
       {directChildren.length > 0 && (
@@ -677,7 +678,8 @@ function Details({ id }) {
               <Link
                 key={x.id}
                 to={`/rfis/${x.id}`}
-                className="flex items-center gap-2 rounded-lg border p-3 text-blue-600"
+                state={{ from: listLocation }}
+                className="btn-secondary"
               >
                 {x.rfiNumber} <StatusBadge status={x.status} />
                 {x.status === "DRAFT" ? "Open draft" : "View revision"}
@@ -704,7 +706,7 @@ function Details({ id }) {
             />
           )}
           <button
-            className="mt-3 text-sm text-slate-500"
+            type="button" className="btn-secondary mt-3"
             onClick={() => setAction("")}
           >
             Cancel
@@ -795,7 +797,7 @@ function Details({ id }) {
                 ]}
                 actions={user?.role === "ENGINEER" ? (a) =>
                   a.status === "APPROVED" && !a.revocation && (
-                    <button type="button" onClick={() => setRevoking(a)} className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-red-300 bg-red-50 px-3 py-1.5 text-sm font-semibold text-red-800 hover:bg-red-100">
+                    <button type="button" onClick={() => setRevoking(a)} className="btn-danger-soft whitespace-nowrap">
                       <TriangleAlert size={15} aria-hidden="true" />
                       Revoke approval
                     </button>
@@ -824,16 +826,17 @@ function Details({ id }) {
                 <Link
                   key={x.id}
                   to={`/rfis/${x.id}`}
-                  className={`flex flex-wrap items-center justify-between gap-3 rounded-lg border p-4 ${String(x.id) === String(id) ? "border-blue-200 bg-blue-50" : "border-slate-200"}`}
+                state={{ from: listLocation }}
+                  className={`flex flex-wrap items-center justify-between gap-3 rounded-lg border p-4 ${String(x.id) === String(id) ? "border-amber-300 bg-amber-50" : "border-slate-200"}`}
                 >
                   <div>
-                    <p className="font-semibold text-blue-600">{x.rfiNumber}</p>
+                    <p className="font-semibold text-stone-800">{x.rfiNumber}</p>
                     <p className="text-xs text-slate-500">
                       Revision {x.revision} · {formatChainage(x.startChainage)}{" "}
                       – {formatChainage(x.endChainage)}
                     </p>
                     {String(x.id) === String(id) && (
-                      <p className="text-xs text-blue-600">Currently viewing</p>
+                      <p className="text-xs text-stone-800">Currently viewing</p>
                     )}
                   </div>
                   <StatusBadge status={x.status} />
