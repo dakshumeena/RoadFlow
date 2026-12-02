@@ -350,7 +350,7 @@ const getScheduleDelayReport = async (req, res) => {
     }
 };
 const getHistoricalProgressReport = async (req, res) => {
-    try {console.log("Authenticated user:", req.user);
+    try {
         const { packageId, date } = req.query;
 
         if (!packageId) {
