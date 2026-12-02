@@ -4,6 +4,7 @@ const User = require("./User");
 const Package = require("./Package");
 const PackageMember = require("./PackageMember");
 const Layer = require("./Layer");
+const LayerCuringTime = require("./LayerCuringTime");
 const RFI = require("./RFI");
 const Approval = require("./Approval");
 const MonthlyPlan = require("./MonthlyPlan");
@@ -37,6 +38,12 @@ Layer.hasMany(RFI, {
 
 RFI.belongsTo(Layer, {
     foreignKey: "layerId"
+});
+
+Layer.hasOne(LayerCuringTime, {
+    as: "curingTime",
+    foreignKey: "layerId",
+    onDelete: "CASCADE"
 });
 
 // Contractor and RFI
@@ -142,6 +149,7 @@ module.exports = {
     Package,
     PackageMember,
     Layer,
+    LayerCuringTime,
     RFI,
     Approval,
     MonthlyPlan,
