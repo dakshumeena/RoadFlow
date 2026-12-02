@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useSelector } from "react-redux";
 import { Link, useParams } from "react-router-dom";
 import {
@@ -10,6 +10,7 @@ import {
   MapPin,
   User,
   CalendarDays,
+  TriangleAlert,
 } from "lucide-react";
 import toast from "react-hot-toast";
 import api from "../api/axios";
@@ -23,6 +24,9 @@ import {
   StatusBadge,
   formatDate,
   formatChainage,
+  RiskBadge,
+  WaitingApprovalBadge,
+  errorText,
   formatLabel,
   EmptyState,
 } from "../components/Common";
@@ -318,6 +322,77 @@ function PartialApprovalForm({ r, onSubmit }) {
     </form>
   );
 }
+function RevokeApprovalDialog({ approval, onCancel, onConfirm }) {
+  const dialog = useRef(null);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    const element = dialog.current;
+    element.showModal();
+    return () => element.close();
+  }, []);
+
+  return (
+    <dialog
+      ref={dialog}
+      aria-labelledby="revoke-approval-title"
+      aria-describedby="revoke-approval-description"
+      className="fixed inset-0 m-auto w-[calc(100%_-_2rem)] max-w-md rounded-xl border border-slate-200 bg-white p-6 shadow-xl backdrop:bg-slate-950/50"
+      onCancel={(event) => {
+        event.preventDefault();
+        if (!pending) onCancel();
+      }}
+    >
+      <h2 id="revoke-approval-title" className="flex items-center gap-2 text-lg font-bold text-slate-900">
+        <TriangleAlert size={20} className="text-red-700" aria-hidden="true" />
+        Revoke approval?
+      </h2>
+      <p id="revoke-approval-description" className="mb-4 mt-2 text-sm text-slate-600">
+        This removes {formatChainage(approval.startChainage)}–{formatChainage(approval.endChainage)} from approved progress and can flag overlapping upper-layer RFIs as at risk.
+      </p>
+      <form onSubmit={async (event) => {
+        event.preventDefault();
+        const reason = new FormData(event.currentTarget).get("reason").trim();
+        if (!reason) {
+          setError("Enter a reason for revoking this approval.");
+          return;
+        }
+        setError("");
+        setPending(true);
+        try {
+          await onConfirm(reason);
+        } catch (failure) {
+          setError(errorText(failure));
+          setPending(false);
+        }
+      }}>
+        <label htmlFor="revocation-reason" className="text-sm font-semibold text-slate-800">Reason</label>
+        <textarea
+          id="revocation-reason"
+          name="reason"
+          rows={3}
+          maxLength={2000}
+          required
+          autoFocus
+          disabled={pending}
+          placeholder="For example, the compaction test failed."
+          className="mt-1 w-full rounded-lg border border-slate-300 p-2.5 text-sm"
+        />
+        {error && <p role="alert" className="mt-2 text-sm text-red-700">{error}</p>}
+        <div className="mt-5 flex flex-wrap justify-end gap-2">
+          <button type="button" disabled={pending} onClick={onCancel} className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold hover:bg-slate-50 disabled:opacity-50">
+            Cancel
+          </button>
+          <button type="submit" disabled={pending} className="rounded-lg bg-red-700 px-4 py-2 text-sm font-semibold text-white hover:bg-red-800 disabled:opacity-50">
+            {pending ? "Revoking…" : "Revoke approval"}
+          </button>
+        </div>
+      </form>
+    </dialog>
+  );
+}
+
 export default function RfiDetails() {
   const { id } = useParams();
   return <Details key={id} id={id} />;
@@ -329,6 +404,7 @@ function Details({ id }) {
   const revisionsQuery = useData(E.revisions(id));
   const allQuery = useData(E.rfis);
   const [action, setAction] = useState("");
+  const [revoking, setRevoking] = useState(null);
   const r = detail.data?.rfi;
   const children = rows(revisionsQuery.data, "revisions");
   const all = rows(allQuery.data, "rfis");
@@ -522,10 +598,13 @@ function Details({ id }) {
   }
   const length = r.endChainage - r.startChainage;
   const approved = approvals
-    .filter((a) => a.status === "APPROVED")
+    .filter((a) => a.status === "APPROVED" && !a.revocation)
     .reduce((s, a) => s + a.endChainage - a.startChainage, 0);
   const rejected = approvals
     .filter((a) => a.status === "REJECTED")
+    .reduce((s, a) => s + a.endChainage - a.startChainage, 0);
+  const revoked = approvals
+    .filter((a) => a.revocation)
     .reduce((s, a) => s + a.endChainage - a.startChainage, 0);
   const decided = finalStatuses.includes(r.status);
   const timeline = [
@@ -548,9 +627,11 @@ function Details({ id }) {
       {back}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
             <h1 className="text-3xl font-bold">{r.rfiNumber}</h1>
             <StatusBadge status={r.status} />
+            {r.atRisk && <RiskBadge />}
+            {r.missingPreviousLayer && <WaitingApprovalBadge />}
           </div>
           <p className="mt-2 text-sm text-slate-500">
             Request for Inspection · Revision {r.revision}
@@ -576,6 +657,13 @@ function Details({ id }) {
           ))}
         </div>
       </div>
+      {r.missingPreviousLayer && (
+        <p className="rounded-lg border border-sky-200 bg-sky-50 p-3 text-sm text-sky-950">
+          This draft can be saved. To submit it, get {r.missingPreviousLayer.name} approved across{" "}
+          {r.missingPreviousLayer.ranges.map(({ startChainage, endChainage }) =>
+            `${formatChainage(startChainage)}–${formatChainage(endChainage)}`).join(", ")}.
+        </p>
+      )}
       {eligible && <State query={revisionsQuery} />}
       {directChildren.length > 0 && (
         <section className="rounded-xl border border-slate-200 bg-white p-5">
@@ -668,8 +756,8 @@ function Details({ id }) {
                     approvals.map((a, i) => (
                       <div
                         key={a.id ?? i}
-                        title={`${a.status}: ${formatChainage(a.startChainage)} – ${formatChainage(a.endChainage)}`}
-                        className={`absolute h-full ${a.status === "APPROVED" ? "bg-emerald-500" : "bg-red-500"}`}
+                        title={`${a.revocation ? "REVOKED" : a.status}: ${formatChainage(a.startChainage)} – ${formatChainage(a.endChainage)}`}
+                        className={`absolute h-full ${a.revocation ? "bg-slate-600" : a.status === "APPROVED" ? "bg-emerald-500" : "bg-red-500"}`}
                         style={{
                           left: `${((a.startChainage - r.startChainage) / length) * 100}%`,
                           width: `${((a.endChainage - a.startChainage) / length) * 100}%`,
@@ -678,8 +766,9 @@ function Details({ id }) {
                     ))}
                 </div>
                 <p className="mt-3 text-sm text-slate-600">
-                  Approved: {approved} m · Rejected: {rejected} m · Unrecorded:{" "}
-                  {Math.max(0, length - approved - rejected)} m
+                  Approved: {approved} m · Rejected: {rejected} m
+                  {revoked > 0 && ` · Revoked: ${revoked} m`}
+                  {" · Unrecorded: "}{Math.max(0, length - approved - rejected - revoked)} m
                 </p>
               </>
             )}
@@ -700,10 +789,31 @@ function Details({ id }) {
                     label: "End",
                     render: (a) => formatChainage(a.endChainage),
                   },
-                  "status",
+                  { key: "status", render: (a) => a.revocation ? "REVOKED" : a.status },
                   "remarks",
+                  { key: "revocation", label: "Revocation reason", render: (a) => a.revocation?.reason || "—" },
                 ]}
+                actions={user?.role === "ENGINEER" ? (a) =>
+                  a.status === "APPROVED" && !a.revocation && (
+                    <button type="button" onClick={() => setRevoking(a)} className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-red-300 bg-red-50 px-3 py-1.5 text-sm font-semibold text-red-800 hover:bg-red-100">
+                      <TriangleAlert size={15} aria-hidden="true" />
+                      Revoke approval
+                    </button>
+                  ) : undefined}
               />
+            )}
+            {revoking && (
+                <RevokeApprovalDialog
+                  key={revoking.id}
+                  approval={revoking}
+                  onCancel={() => setRevoking(null)}
+                  onConfirm={async (reason) => {
+                    await api.post(`${E.approvals(id)}/${revoking.id}/revoke`, { reason });
+                    setRevoking(null);
+                    toast.success("Approval revoked");
+                    await reload();
+                  }}
+                />
             )}
           </Section>
           <Section title="Revision History" Icon={History}>
