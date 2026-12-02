@@ -1,6 +1,6 @@
 import { useState, useRef } from "react";
 import { toPng } from "html-to-image";
-import { Download } from "lucide-react";
+import { Clock, Download, TriangleAlert } from "lucide-react";
 import { useSelector } from "react-redux";
 import { Link } from "react-router-dom";
 import {
@@ -10,6 +10,8 @@ import {
   Table,
   StatusBadge,
   formatChainage,
+  RiskBadge,
+  WaitingApprovalBadge,
   formatDate,
 } from "../components/Common";
 import { endpoints as E } from "../api/endpoints";
@@ -100,6 +102,7 @@ export default function Dashboard() {
     SUBMITTED: "#074cba",
     UNDER_INSPECTION: "#ba5e07",
     REJECTED: "#ba0707",
+    REVOKED: "#475569",
     NOT_STARTED: "#cbd5e1",
   };
   const shortLayerNames = { Embankment: "Emb.", Subgrade: "Subg." };
@@ -424,6 +427,8 @@ export default function Dashboard() {
               {k}
             </span>
           ))}
+          <RiskBadge />
+          <WaitingApprovalBadge />
         </div>
         {end > start && layers.length ? (
           layers.map((l, i) => (
@@ -435,7 +440,8 @@ export default function Dashboard() {
                 {(l.segments || []).map((x, j) => (
                   <button
                     key={j}
-                    title={`${x.startChainage}–${x.endChainage}`}
+                    type="button"
+                    title={`${formatChainage(x.startChainage)}–${formatChainage(x.endChainage)} · ${x.length} m · ${x.status.replaceAll("_", " ")}${x.atRisk ? " · At risk" : ""}${x.waitingForApproval ? " · Waiting for lower-layer approval" : ""}`}
                     onClick={() =>
                       setStretch({
                         ...x,
@@ -443,15 +449,26 @@ export default function Dashboard() {
                         layerName: l.layerName || l.name,
                       })
                     }
-                    className="absolute h-full border border-white
+                    className={`absolute grid h-full place-items-center border border-white
 cursor-pointer hover:brightness-110
-hover:ring-2 hover:ring-blue-600 hover:z-10"
+hover:ring-2 hover:ring-blue-600 hover:z-10 ${x.atRisk ? "z-[1] ring-2 ring-inset ring-amber-400" : x.waitingForApproval ? "z-[1] ring-2 ring-inset ring-sky-400" : ""}`}
                     style={{
                       left: `${(100 * (x.startChainage - start)) / (end - start)}%`,
                       width: `${(100 * (x.endChainage - x.startChainage)) / (end - start)}%`,
                       background: colors[x.status] || colors.NOT_STARTED,
                     }}
-                  />
+                  >
+                    {x.atRisk && (
+                      <span className="pointer-events-none grid h-5 w-5 place-items-center rounded-full bg-amber-300 text-amber-950 shadow-sm">
+                        <TriangleAlert size={14} aria-hidden="true" />
+                      </span>
+                    )}
+                    {!x.atRisk && x.waitingForApproval && (
+                      <span className="pointer-events-none grid h-5 w-5 place-items-center rounded-full bg-sky-200 text-sky-950 shadow-sm">
+                        <Clock size={14} aria-hidden="true" />
+                      </span>
+                    )}
+                  </button>
                 ))}
               </div>
             </div>
@@ -461,8 +478,8 @@ hover:ring-2 hover:ring-blue-600 hover:z-10"
         )}
         {end > start && (
           <div className="flex justify-between text-xs">
-            <span>{start} m</span>
-            <span>{end} m</span>
+            <span>{formatChainage(start)}</span>
+            <span>{formatChainage(end)}</span>
           </div>
         )}
         </div>
@@ -502,7 +519,7 @@ hover:ring-2 hover:ring-blue-600 hover:z-10"
               ))}
             </div>
 
-            <div className="my-4">
+            <div className="my-4 flex flex-wrap items-center gap-2">
               <span
                 className="rounded-full px-3 py-1 text-xs font-medium text-white"
                 style={{
@@ -511,7 +528,14 @@ hover:ring-2 hover:ring-blue-600 hover:z-10"
               >
                 {stretch.status.replaceAll("_", " ")}
               </span>
+              {stretch.atRisk && <RiskBadge />}
+              {stretch.waitingForApproval && <WaitingApprovalBadge />}
             </div>
+            {stretch.atRisk && (
+              <p className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
+                An approval on a lower layer was revoked and coverage has yet to be restored on this stretch.
+              </p>
+            )}
 
             {/* Related RFIs */}
 
@@ -546,7 +570,11 @@ hover:ring-2 hover:ring-blue-600 hover:z-10"
                       </p>
                     </div>
 
-                    <StatusBadge status={rfi.status} />
+                    <div className="flex flex-wrap items-center gap-2">
+                      <StatusBadge status={rfi.status} />
+                      {rfi.atRisk && <RiskBadge />}
+                      {rfi.missingPreviousLayer && <WaitingApprovalBadge />}
+                    </div>
                   </div>
 
                   <div className="grid grid-cols-2 gap-4 md:grid-cols-3">
