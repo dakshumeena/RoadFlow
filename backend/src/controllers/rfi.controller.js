@@ -1042,15 +1042,16 @@ const generateRevisions = async (req, res) => {
 
                 checkOwnership(rfi, req.user.id);
 
-                if (![
-                    "REJECTED",
-                    "PARTIALLY_APPROVED"
-                ].includes(rfi.status)) {
-
-                    throw createError(
-                        "RFI has no rejected work",
-                        409
-                    );
+                if (!["REJECTED", "PARTIALLY_APPROVED", "APPROVED"].includes(rfi.status)) {
+                    throw createError("RFI has no rejected or revoked work", 409);
+                }
+                if (rfi.status === "APPROVED") {
+                    const revoked = await Approval.findOne({
+                        where: { rfiId: rfi.id },
+                        include: [{ model: ApprovalRevocation, as: "revocation", required: true }],
+                        transaction
+                    });
+                    if (!revoked) throw createError("RFI has no revoked work", 409);
                 }
 
                const revisions = await createRevisionDrafts(
@@ -1135,7 +1136,7 @@ const getRFIRevisions = async (req, res) => {
             message: "RFI revisions fetched successfully",
             originalRFI: rfi.rfiNumber,
             count: revisions.length,
-            revisions
+            revisions: await markRFIRisks(revisions)
         });
 
     } catch (error) {
