@@ -40,7 +40,7 @@ const labels = {
   approve: "Approve RFI",
   reject: "Reject RFI",
   partial: "Partial Approval",
-  resubmit: "Generate Missing Revisions",
+  resubmit: "Create rework revisions",
 };
 function Section({ title, Icon, children }) {
   return (
@@ -480,7 +480,8 @@ function Details({ id }) {
       String(x.id) !== String(r.id) &&
       !history.some((y) => String(y.parentRfiId) === String(x.id)),
   );
-  const eligible = ["REJECTED", "PARTIALLY_APPROVED"].includes(r.status);
+  const hasRevokedWork = ["REVOKED", "PARTIALLY_REVOKED"].includes(r.displayStatus);
+  const eligible = ["REJECTED", "PARTIALLY_APPROVED"].includes(r.status) || hasRevokedWork;
   const ready =
     !revisionsQuery.loading &&
     !revisionsQuery.error &&
@@ -492,7 +493,7 @@ function Details({ id }) {
     String(user.id) === String(r.contractorId)
   ) {
     if (r.status === "DRAFT") actions = ["submit"];
-    else if (eligible && ready && !directChildren.length)
+    else if (eligible && ready && (hasRevokedWork || !directChildren.length))
       actions = ["resubmit"];
   }
   if (user?.role === "ENGINEER") {
@@ -629,7 +630,7 @@ function Details({ id }) {
         <div>
           <div className="flex flex-wrap items-center gap-3">
             <h1 className="mb-0 break-all text-xl sm:text-2xl">{r.rfiNumber}</h1>
-            <StatusBadge status={r.status} />
+            <StatusBadge status={r.displayStatus || r.status} />
             {r.atRisk && <RiskBadge />}
             {r.missingPreviousLayer && <WaitingApprovalBadge />}
           </div>
@@ -670,8 +671,7 @@ function Details({ id }) {
         <section className="rounded-xl border border-slate-200 bg-white p-5">
           <h2 className="font-semibold">Historical Revision</h2>
           <p className="my-2 text-sm text-slate-600">
-            Revision records already exist. Continue with the relevant revision
-            below instead of resubmitting this RFI.
+            Existing revisions are listed below. Open a draft to submit it for reinspection.
           </p>
           <div className="flex flex-wrap gap-3">
             {(leaves.length ? leaves : directChildren).map((x) => (
@@ -681,7 +681,7 @@ function Details({ id }) {
                 state={{ from: listLocation }}
                 className="btn-secondary"
               >
-                {x.rfiNumber} <StatusBadge status={x.status} />
+                {x.rfiNumber} <StatusBadge status={x.displayStatus || x.status} />
                 {x.status === "DRAFT" ? "Open draft" : "View revision"}
               </Link>
             ))}
@@ -691,7 +691,7 @@ function Details({ id }) {
       {action && actions.includes(action) && (
         <Section title={labels[action]} Icon={ClipboardList}>
           {action === "resubmit" && <p className="mb-4 text-sm text-slate-600">
-            Generate missing revision drafts. Submit each draft separately.
+            Create drafts for rejected or revoked ranges that have no revision yet. Submit each draft separately when the work is ready for reinspection.
           </p>}
           {action === "partial" ? (
             <PartialApprovalForm key={r.id} r={r} onSubmit={handle} />
@@ -790,7 +790,7 @@ function Details({ id }) {
                     label: "End",
                     render: (a) => formatChainage(a.endChainage),
                   },
-                  { key: "status", render: (a) => a.revocation ? "REVOKED" : a.status },
+                  { key: "status", label: "Status", render: (a) => a.revocation ? "REVOKED" : a.status },
                   "remarks",
                   { key: "revocation", label: "Revocation reason", render: (a) => a.revocation?.reason || "—" },
                 ]}
@@ -838,7 +838,7 @@ function Details({ id }) {
                       <p className="text-xs text-stone-800">Currently viewing</p>
                     )}
                   </div>
-                  <StatusBadge status={x.status} />
+                  <StatusBadge status={x.displayStatus || x.status} />
                 </Link>
               ))}
             </div>
