@@ -164,6 +164,8 @@ export function formatChainage(value) {
 
 // Status badge
 const statusColors = {
+  REVOKED: "bg-stone-800 text-white",
+  PARTIALLY_REVOKED: "bg-orange-100 text-orange-900",
   DRAFT: "bg-slate-100 text-slate-700",
   SUBMITTED: "bg-blue-100 text-blue-700",
   SCHEDULED: "bg-purple-100 text-purple-700",
