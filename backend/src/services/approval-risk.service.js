@@ -5,7 +5,7 @@ const { getApprovedIntervals, getMissingIntervals, hasOverlap, mergeIntervals } 
 async function markRFIRisks(rfis) {
     if (!rfis.length) return [];
 
-    const [layers, revoked] = await Promise.all([
+    const [layers, revoked, decisions] = await Promise.all([
         Layer.findAll({ attributes: ["id", "name", "sequence"], order: [["sequence", "ASC"]], raw: true }),
         Approval.findAll({
             attributes: ["startChainage", "endChainage"],
@@ -19,6 +19,10 @@ async function markRFIRisks(rfis) {
                 attributes: ["packageId", "layerId"],
                 where: { packageId: { [Op.in]: [...new Set(rfis.map(rfi => rfi.packageId))] } }
             }]
+        }),
+        Approval.findAll({
+            where: { rfiId: { [Op.in]: rfis.map(rfi => rfi.id) } },
+            include: [{ model: ApprovalRevocation, as: "revocation" }]
         })
     ]);
     const sequence = new Map(layers.map(layer => [layer.id, layer.sequence]));
@@ -49,7 +53,13 @@ async function markRFIRisks(rfis) {
                 startChainage: Math.max(rfi.startChainage, range.startChainage),
                 endChainage: Math.min(rfi.endChainage, range.endChainage)
             })));
-        const value = { ...(rfi.toJSON?.() ?? rfi), atRisk: riskRanges.length > 0, riskRanges };
+        const ownDecisions = decisions.filter(approval => approval.rfiId === rfi.id);
+        const revokedRanges = mergeIntervals(ownDecisions.filter(approval => approval.revocation)
+            .map(approval => ({ startChainage: approval.startChainage, endChainage: approval.endChainage })));
+        const fullyRevoked = revokedRanges.length > 0 &&
+            getMissingIntervals(rfi.startChainage, rfi.endChainage, revokedRanges).length === 0;
+        const displayStatus = fullyRevoked ? "REVOKED" : revokedRanges.length ? "PARTIALLY_REVOKED" : rfi.status;
+        const value = { ...(rfi.toJSON?.() ?? rfi), displayStatus, atRisk: riskRanges.length > 0, riskRanges };
         if (rfi.status !== "DRAFT") return value;
 
         const previous = previousLayers.get(rfi.layerId);
