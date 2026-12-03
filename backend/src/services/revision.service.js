@@ -1,18 +1,18 @@
-const { RFI, Approval } = require("../models");
+const { RFI, Approval, ApprovalRevocation } = require("../models");
 
 const createRevisionDrafts = async (rfi, transaction) => {
 
-    const rejectedIntervals = await Approval.findAll({
+    const decisions = await Approval.findAll({
         where: {
-            rfiId: rfi.id,
-            status: "REJECTED"
+            rfiId: rfi.id
         },
+        include: [{ model: ApprovalRevocation, as: "revocation" }],
         transaction
     });
 
     const revisions = [];
 
-    for (const interval of rejectedIntervals) {
+    for (const interval of decisions.filter(item => item.status === "REJECTED" || item.revocation)) {
 
         // Check if revision already exists
         const existingRevision = await RFI.findOne({
@@ -42,7 +42,7 @@ const createRevisionDrafts = async (rfi, transaction) => {
             revision: rfi.revision + 1,
             parentRfiId: rfi.id,
 
-            remarks: `Rework required: ${interval.remarks}`
+            remarks: `Rework required: ${interval.revocation?.reason || interval.remarks || "Inspection required"}`
 
         }, { transaction });
 
