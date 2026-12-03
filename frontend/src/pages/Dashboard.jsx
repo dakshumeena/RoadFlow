@@ -1,6 +1,6 @@
 import { useEffect, useState, useRef } from "react";
 import { toPng } from "html-to-image";
-import { Activity, ClipboardList, Route, ArrowUpRight, BarChart3, Clock, Download, Hourglass, ShieldAlert, TriangleAlert } from "lucide-react";
+import { Map, ChartNoAxesCombined, Bell, Activity, ClipboardList, Route, ArrowUpRight, BarChart3, Clock, Download, Hourglass, ShieldAlert, TriangleAlert } from "lucide-react";
 import { useSelector } from "react-redux";
 import { Link } from "react-router-dom";
 import {
@@ -83,9 +83,9 @@ export default function Dashboard() {
   const packageOptions = rows(packages.data, "packages");
   const pkg = packageChoice ?? (packageOptions.length === 1 ? String(packageOptions[0].id) : "");
   const views = [
-    ["overview", "Overview", Activity],
-    ["reports", "Reports", BarChart3],
-    ...(role === "CONTRACTOR" ? [] : [["alerts", "Alerts", TriangleAlert]]),
+    ["overview", "Overview", Map],
+    ["reports", "Reports", ChartNoAxesCombined],
+    ...(role === "CONTRACTOR" ? [] : [["alerts", "Alerts", Bell]]),
   ];
 
   const suffix = pkg ? `?packageId=${pkg}` : "";
@@ -250,7 +250,7 @@ export default function Dashboard() {
       </PageHeader>
       <State query={packages} />
       <State query={q} />
-      <div className="workspace-tabs mb-5" role="group" aria-label="Dashboard views">
+      <div className="overview-tabs mb-5" role="group" aria-label="Dashboard views">
         {views.map(([key, label, Icon]) => (
           <button type="button" key={key} aria-pressed={view === key} onClick={() => {
             setStretch(null);
@@ -305,6 +305,22 @@ export default function Dashboard() {
           {pkg && <p className="mt-1 text-xs text-stone-600">Select a stretch to see its RFIs.</p>}
         </div>
 
+        <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+          {layers.length > 0 && <select aria-label="Find a stretch" className="min-w-0 flex-1 sm:w-52 sm:flex-none"
+            value="" onChange={event => {
+              if (!event.target.value) return;
+              const [layerIndex, segmentIndex] = event.target.value.split(":").map(Number);
+              const layer = layers[layerIndex];
+              stretchTrigger.current = event.currentTarget;
+              setStretch({ ...layer.segments[segmentIndex], layerId: layer.layerId ?? layer.id, layerName: layer.layerName || layer.name });
+            }}>
+            <option value="">Find a stretch</option>
+            {layers.map((layer, layerIndex) => <optgroup key={layer.layerId ?? layer.id} label={layer.layerName || layer.name}>
+              {(layer.segments || []).map((segment, segmentIndex) => <option key={segmentIndex} value={`${layerIndex}:${segmentIndex}`}>
+                {formatChainage(segment.startChainage)} to {formatChainage(segment.endChainage)} ({formatLabel(segment.status)})
+              </option>)}
+            </optgroup>)}
+          </select>}
         <button
             type="button"
             onClick={exportChainagePNG}
@@ -324,6 +340,7 @@ export default function Dashboard() {
                 ? "Exporting..."
                 : "Export PNG"}
         </button>
+        </div>
 
     </div>
 
@@ -371,17 +388,10 @@ export default function Dashboard() {
                 setStretch({ ...segment, layerId, layerName: name });
               }
               return (
-                <div key={layerId ?? index} className="rounded-xl bg-stone-50 p-3 sm:p-4">
-                  <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                <div key={layerId ?? index} className="rounded-xl bg-stone-50 p-3">
+                  <div className="mb-1 flex items-center gap-2">
                     <h3 className="text-sm font-semibold" title={name}>{shortLayerNames[name] || name}</h3>
-                    <select aria-label={`Choose a ${name} stretch`} className="max-w-full sm:max-w-72"
-                      value={active ? String(segments.findIndex(x => x.startChainage === stretch.startChainage && x.endChainage === stretch.endChainage)) : ""}
-                      onChange={event => { if (event.target.value !== "") openSegment(segments[Number(event.target.value)], event.currentTarget); }}>
-                      <option value="">Choose a stretch</option>
-                      {segments.map((segment, i) => <option key={i} value={i}>
-                        {formatChainage(segment.startChainage)} – {formatChainage(segment.endChainage)} · {formatLabel(segment.status)}{segment.atRisk ? " · At risk" : ""}{segment.waitingForApproval ? " · Waiting for approval" : ""}
-                      </option>)}
-                    </select>
+
                   </div>
                   <div className="stretch-lane relative h-14">
                     {segments.map((segment, i) => {
@@ -509,7 +519,7 @@ export default function Dashboard() {
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2">
-                      <StatusBadge status={rfi.status} />
+                      <StatusBadge status={rfi.displayStatus || rfi.status} />
                       {rfi.atRisk && <RiskBadge />}
                       {rfi.missingPreviousLayer && <WaitingApprovalBadge />}
                     </div>
