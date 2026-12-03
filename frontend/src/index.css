@@ -247,3 +247,37 @@
         background-image: repeating-linear-gradient(135deg, transparent 0 7px, rgb(255 255 255 / 12%) 7px 9px);
     }
 }
+
+@layer components {
+    .overview-tabs {
+        display: flex;
+        gap: 4px;
+        width: fit-content;
+        max-width: 100%;
+        overflow-x: auto;
+        padding: 4px;
+        background: #eae7e0;
+        border-radius: 12px;
+    }
+    .overview-tabs > button {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        padding: 10px 16px;
+        border-radius: 8px;
+        white-space: nowrap;
+        font-weight: 600;
+        color: #605a51;
+    }
+    .overview-tabs > button:hover { background: #f7f6f2; }
+    .overview-tabs > button[aria-pressed="true"] {
+        background: white;
+        color: #24211d;
+        box-shadow: 0 1px 3px rgb(41 37 36 / 12%);
+    }
+    .overview-tabs > button[aria-pressed="true"] .lucide {
+        color: #92400e;
+        stroke-width: 2;
+    }
+}
