@@ -244,7 +244,7 @@ export default function Rfis() {
       key: "status",
       label: "Status",
       render: (r) => <>
-        <StatusBadge status={r.status} />
+        <StatusBadge status={r.displayStatus || r.status} />
         {r.atRisk && <span className="ml-2"><RiskBadge /></span>}
         {r.missingPreviousLayer && <span className="ml-2"><WaitingApprovalBadge /></span>}
       </>,
