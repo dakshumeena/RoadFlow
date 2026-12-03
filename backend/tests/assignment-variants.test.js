@@ -126,3 +126,39 @@ test("D: a short RFI must exactly fill a same-layer gap between active approvals
     approvals[2].revocation = { createdAt: new Date() };
     await assert.rejects(check(1200, 1250), /entire gap/);
 });
+
+test("B: current RFI display distinguishes full and partial revocation", async t => {
+    t.mock.method(Layer, "findAll", async () => [gsb]);
+    const decisions = [
+        { rfiId: 1, ...interval(0, 1000), revocation: { reason: "Failed" } },
+        { rfiId: 2, ...interval(0, 500), revocation: { reason: "Failed" } },
+        { rfiId: 2, ...interval(500, 1000), revocation: null }
+    ];
+    t.mock.method(Approval, "findAll", async options => options.where?.rfiId ? decisions : []);
+    const result = await markRFIRisks([1, 2, 3].map(id => ({
+        id, packageId: 1, layerId: gsb.id, status: "APPROVED", ...interval(0, 1000)
+    })));
+    assert.deepEqual(result.map(rfi => rfi.displayStatus), ["REVOKED", "PARTIALLY_REVOKED", "APPROVED"]);
+    assert.ok(result.every(rfi => rfi.status === "APPROVED"));
+});
+
+test("B: rework revisions include revoked ranges and skip existing drafts", async t => {
+    const { createRevisionDrafts } = require("../src/services/revision.service");
+    const parent = { id: 10, packageId: 1, layerId: 1, contractorId: 7, revision: 0 };
+    const decisions = [
+        { ...interval(0, 1000), status: "APPROVED", revocation: { reason: "Lab failed" } },
+        { ...interval(1000, 2000), status: "APPROVED" },
+        { ...interval(2000, 2500), status: "REJECTED", remarks: "Recompact" }
+    ];
+    const created = [];
+    t.mock.method(Approval, "findAll", async () => decisions);
+    t.mock.method(RFI, "findOne", async ({ where }) => created.find(row =>
+        row.parentRfiId === where.parentRfiId && row.startChainage === where.startChainage &&
+        row.endChainage === where.endChainage));
+    t.mock.method(RFI, "create", async row => { created.push(row); return row; });
+    const drafts = await createRevisionDrafts(parent, {});
+    assert.deepEqual(drafts.map(row => [row.startChainage, row.endChainage]), [[0, 1000], [2000, 2500]]);
+    assert.ok(drafts.every(row => row.status === "DRAFT" && row.parentRfiId === 10 && row.revision === 1 && row.contractorId === 7));
+    assert.equal(drafts[0].remarks, "Rework required: Lab failed");
+    assert.deepEqual(await createRevisionDrafts(parent, {}), []);
+});
