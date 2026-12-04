@@ -110,101 +110,151 @@ Open the Vite address printed in the terminal, normally http://localhost:5173. T
 
 ## Architecture
 
-RoadFlow has three running containers. The React application runs in the user's browser. Nginx delivers its files and forwards API requests to Express. Express checks permissions and construction rules, then reads or writes MySQL.
-
-### From a user action to stored data
-
-Read the diagram from top to bottom. The boxes inside the API are modules within the same Node.js application.
-
-```mermaid
-flowchart TB
-    People["Contractor / Engineer / Manager / Admin"]
-    Browser["React application in the browser<br/>Forms, stretch map, reports and audit history"]
-
-    subgraph Docker["Docker Compose"]
-        Web["web container - Nginx<br/>Serves the frontend and proxies /api requests"]
-
-        subgraph API["api container - Express / Node.js"]
-            Access["Authentication and route permissions<br/>Verify JWT, active account and allowed role"]
-            Controller["Controllers<br/>Validate input, package access, ownership and RFI state"]
-            Rules["Business services<br/>Chainage, curing, revisions and progress calculations"]
-            Storage["Sequelize models and transactions<br/>Read records, lock workflow rows and save audit events"]
-            Access --> Controller
-            Controller --> Rules
-            Rules --> Storage
-        end
-
-        DB[("db container - MySQL 8.4<br/>Users, packages, RFIs, decisions, plans and audit")]
-        Volume[("mysql-data volume<br/>Keeps database files across container restarts")]
-
-        Web -->|"API requests to api:5000"| Access
-        Storage -->|"SQL queries and transactions"| DB
-        DB --- Volume
-    end
-
-    People -->|"Use the application"| Browser
-    Browser -->|"HTTP to localhost:8080"| Web
-
-    classDef interface fill:#fef3c7,stroke:#a16207,color:#292524
-    classDef service fill:#eff6ff,stroke:#2563eb,color:#172554
-    classDef database fill:#ecfdf5,stroke:#15803d,color:#14532d
-    class Browser,Web interface
-    class Access,Controller,Rules,Storage service
-    class DB,Volume database
-```
-
-Responses travel back through Express and Nginx to the browser. The UI then displays the result or the server's validation message. In Docker, the frontend uses the same-origin `/api` path. MySQL and Express are reached through the Compose network.
-
-### What each part owns
-
-| Part | Responsibility | Main source |
-|---|---|---|
-| React frontend | Collect user input, show role-specific actions, render progress and export the stretch map as PNG | [Pages](frontend/src/pages), [API client](frontend/src/api/axios.js) |
-| Nginx | Serve the production frontend, support direct page URLs, and forward API traffic | [Nginx configuration](frontend/nginx.conf) |
-| Express routes and middleware | Match endpoints, authenticate JWTs, load the current active user, and restrict roles | [App entry](backend/src/app.js), [middleware](backend/src/middleware) |
-| Controllers | Coordinate requests and enforce input, membership, ownership, and state checks | [RFI controller](backend/src/controllers/rfi.controller.js) |
-| Business services | Calculate interval coverage, enforce curing, create revisions, and derive progress from approvals | [Services](backend/src/services) |
-| Sequelize and MySQL | Persist relationships and execute transactional updates with row locks | [Models](backend/src/models/index.js), [workflow transactions](backend/src/services/rfi.service.js) |
-
-### Example - submitting an RFI
-
-1. A contractor opens a draft and selects **Submit RFI**.
-2. The frontend sends `POST /api/rfis/:id/submit` with the login token.
-3. Authentication checks the token and active account. The route requires the Contractor role.
-4. The controller opens a transaction, locks the package and RFI, and checks package membership, ownership, and Draft status.
-5. Services check chainage boundaries, minimum length, overlaps, pending revisions, lower-layer approval coverage, and curing time.
-6. On success, the server saves the Submitted state and audit entry in the transaction. On failure, the transaction rolls back and the response explains the problem.
-7. The frontend refreshes the RFI and shows its current state.
-
-For example, a request covering 10+000 to 11+000 fails if the lower layer has an approval gap from 10+500 to 10+700. That missing range comes from the server's interval calculations.
-
-### How progress reaches the dashboard
+Contractors, engineers, managers, and admins use the React application in their browser. Docker runs three services: **web** (Nginx), **api** (Express), and **db** (MySQL).
 
 ```mermaid
 flowchart LR
-    Decisions["Approval decisions<br/>Approved / rejected ranges"]
-    Revocations["Revocation records"]
-    Calculate["Progress service<br/>Select valid approvals<br/>Merge overlaps and sum length"]
-    Plans["Monthly plans"]
-    Report["Report calculations<br/>Actual vs planned progress"]
-    UI["React dashboard<br/>Metrics, map and charts"]
-    PDF["PDFKit<br/>Weekly PDF download"]
+    UI["React<br/>Browser"]
+    WEB["Nginx<br/>web"]
+    API["Express API<br/>api"]
+    DB[("MySQL<br/>db")]
 
-    Decisions --> Calculate
-    Revocations -->|"Exclude revoked coverage"| Calculate
-    Calculate --> Report
-    Plans --> Report
-    Report -->|"JSON through the API"| UI
-    Report --> PDF
+    UI <-->|"HTTP :8080"| WEB
+    WEB <-->|"/api :5000"| API
+    API <-->|"SQL :3306"| DB
+
+    classDef client fill:#fef3c7,stroke:#a16207,color:#292524
+    classDef server fill:#eff6ff,stroke:#2563eb,color:#172554
+    classDef store fill:#ecfdf5,stroke:#15803d,color:#14532d
+    class UI client
+    class WEB,API server
+    class DB store
 ```
 
-Approvals are the source of actual progress. Monthly plans provide the target lengths. Historical reports also consider approval and revocation timestamps for the selected date.
+Read left to right for a request; the response returns along the same path. Nginx also serves the frontend files. MySQL data persists in the `mysql-data` Docker volume.
 
-### Why this stack
+| Component | What it does |
+|---|---|
+| **React** | Displays forms, RFIs, the stretch map, reports, and audit history. Sends authenticated API requests. |
+| **Nginx** | Serves the website at `localhost:8080` and forwards `/api` requests to Express. |
+| **Express** | Checks identity, role, package access, and workflow rules. Calculates progress and saves changes with audit history. |
+| **MySQL** | Stores users, packages, layers, RFIs, approval decisions, revocations, monthly plans, and audit records. |
 
-React supports the interactive stretch map and forms. Express keeps API logic and the frontend in JavaScript. MySQL provides relational constraints and transactions for competing engineer actions, while Sequelize centralizes relationships and database access. Docker Compose supplies a consistent runtime for reviewers.
+### Application modules
 
-Supporting libraries include React Router and Redux Toolkit for navigation and session state, Axios for requests, Tailwind CSS for styling, Recharts for charts, bcrypt for password hashing, and JWT for authentication.
+The frontend organizes work by role. All screens use the same Axios client, which attaches the login token to API requests. React Router handles navigation and Redux stores the current session; the token and user are also persisted in browser local storage.
+
+| User | Main screens | Work performed |
+|---|---|---|
+| Contractor | Overview, Packages, RFIs, RFI Details | Prepare and submit RFIs, view decisions, and create rework revisions |
+| Engineer | Overview, Packages, RFIs, RFI Details | Schedule inspections, inspect work, record decisions, and revoke approvals |
+| Manager | Overview, Packages, RFIs, Plans | Set monthly targets and review progress, delays, and reports |
+| Admin | Overview, Packages, RFIs, Plans, Users, Layers, Audit | Set up project access and configuration, manage accounts, and review history |
+
+The following map groups the API by responsibility. Each box represents code inside the single Express API container.
+
+```mermaid
+flowchart LR
+    ENTRY["Routes and access checks"]
+    SETUP["Project setup"]
+    WORK["RFI workflow"]
+    REPORT["Plans and reporting"]
+    STORE["Models and transactions"]
+
+    ENTRY --> SETUP
+    ENTRY --> WORK
+    ENTRY --> REPORT
+    SETUP --> STORE
+    WORK --> STORE
+    REPORT --> STORE
+
+    classDef entry fill:#fef3c7,stroke:#a16207,color:#292524
+    classDef module fill:#eff6ff,stroke:#2563eb,color:#172554
+    classDef storage fill:#ecfdf5,stroke:#15803d,color:#14532d
+    class ENTRY entry
+    class SETUP,WORK,REPORT module
+    class STORE storage
+```
+
+| API area | Responsibilities and collaborating modules | Data used |
+|---|---|---|
+| Authentication and access | Login verifies the bcrypt password hash and issues a JWT. Middleware verifies the token, loads the active user, and checks allowed roles. Controllers enforce package membership and ownership. | Users and package memberships |
+| Project setup | User, package, and layer controllers manage accounts, project boundaries, memberships, layer order, and curing hours. | Users, packages, memberships, layers, curing rules |
+| RFI workflow | The RFI controller coordinates submission, scheduling, inspection, decisions, and revocation. Chainage services enforce coverage, overlap, curing, and minimum length. Revision services create rework drafts. | RFIs, approvals, revocations, layers, packages |
+| Risk assessment | The approval-risk service identifies affected upper-layer ranges and derives revoked display statuses. | Approvals, revocations, RFIs, layer sequence |
+| Plans | Monthly-plan controllers and services validate targets entered through forms or uploaded as CSV. | Packages, layers, monthly plans |
+| Progress and reporting | Dashboard controllers call the progress service for interval totals, the stretch map, planned versus actual results, delays, stuck work, and historical progress. PDFKit renders weekly reports. | Approvals, revocations, RFIs, plans, packages, layers |
+| Audit | Mutation handlers call the audit service within their transaction. The audit controller supplies the admin history screen. | Actor, entity, action, old/new values, timestamp |
+| Persistence | Sequelize models define relationships and issue MySQL queries. Workflow transactions coordinate row locks and atomic writes. | All application tables |
+
+### How the data connects
+
+All ten tables live in the same MySQL database. Foreign keys connect the workflow to the project and its users.
+
+| Data group | Relationships |
+|---|---|
+| People and access | `users` and `packages` are linked through `package_members`. |
+| Construction rules | `layers` defines build order; `layer_curing_times` stores a layer's waiting period. |
+| Inspection requests | Each `rfis` row identifies a package, layer, contractor, and optionally an engineer. `parentRfiId` links a revision to its parent RFI. |
+| Decisions and recovery | An RFI has multiple `approvals` for its subranges. An approval can have one `approval_revocations` record identifying the engineer and reason. |
+| Planning | `monthly_plans` links a package, layer, and month to its target length and creator. |
+| History | `audit_logs` records the acting user and the entity's old/new values. Entity type and ID identify the changed record. |
+
+**Transaction boundary.** Workflow operations lock the package and RFI rows before checking their latest state. The decision, related revisions, and audit entries are written within the operation's transaction. A failure rolls back its writes. This coordinates competing engineer actions and preserves consistent history.
+
+### Reporting and file flows
+
+```mermaid
+flowchart LR
+    RECORDS["Approvals and revocations"]
+    PLANS["Monthly plans"]
+    SERVICE["Progress service"]
+    OUTPUT["Dashboard and PDF"]
+
+    RECORDS -->|"Actual work"| SERVICE
+    PLANS -->|"Targets"| SERVICE
+    SERVICE -->|"Calculated results"| OUTPUT
+```
+
+Actual progress comes from valid approval intervals, with overlaps merged and revoked coverage excluded. Historical reports use approval and revocation timestamps for the selected date.
+
+| Input or output | Where processing happens |
+|---|---|
+| Monthly-plan CSV | The browser uploads through Nginx to Express. Multer accepts the upload, csv-parser reads the rows, and plan validation runs before transactional database updates. |
+| Dashboard JSON | Express calculates results from MySQL data. React renders metrics, Recharts charts, and the interactive stretch map. |
+| Weekly PDF | The API uses PDFKit to generate the report and returns it as a file download. |
+| Stretch-map PNG | html-to-image captures the rendered map in the browser and downloads the image. |
+
+### Deployment and startup
+
+1. Compose starts MySQL with the persistent `mysql-data` volume and waits for its health check.
+2. The API connects to MySQL, runs `sequelize.sync()`, and starts Express on port 5000.
+3. After the API health check succeeds, Nginx serves the Vite production build on the configured host port, normally 8080.
+4. Initial admin creation is a separate seeder command. Admins then configure users, packages, memberships, and layers.
+
+Only Nginx publishes a host port. Express and MySQL communicate over the Compose network. Local development replaces Nginx with Vite and points Axios at the standalone Express address.
+
+<details>
+<summary><strong>Follow an RFI submission through the application</strong></summary>
+
+1. React sends `POST /api/rfis/:id/submit` with the login token.
+2. The API authenticates the contractor and checks package membership, ownership, and Draft status.
+3. Inside a transaction, services validate the range, minimum length, overlaps, pending revisions, lower-layer coverage, and curing time.
+4. A successful request saves the Submitted state and audit entry. A failed request rolls back and returns an explanation.
+5. React refreshes the RFI and displays the result.
+
+For example, WMM on 10+000 to 11+000 is refused when GSB approval is missing on 10+500 to 10+700.
+
+</details>
+
+<details>
+<summary><strong>Technology choices</strong></summary>
+
+React supports the interactive map and forms. Express keeps frontend and backend development in JavaScript. MySQL provides relational constraints and transactions, and Sequelize centralizes database access. Docker Compose provides a consistent runtime for reviewers.
+
+The frontend uses React Router, Redux Toolkit, Axios, Tailwind CSS, Recharts, Lucide, and html-to-image. The backend uses bcrypt for password hashing, JWT for authentication, csv-parser for plan uploads, and PDFKit for PDF exports.
+
+</details>
 
 ### Source layout
 

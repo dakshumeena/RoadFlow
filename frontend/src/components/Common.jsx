@@ -3,6 +3,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import api from "../api/axios";
 import toast from "react-hot-toast";
 import {
+  Eye,
+  EyeOff,
   Search,
   ChevronLeft,
   ChevronRight,
@@ -484,6 +486,7 @@ export function Form({
 }) {
   const [busy, setBusy] = useState(false);
   const [submitError, setSubmitError] = useState("");
+  const [visiblePasswords, setVisiblePasswords] = useState({});
 
   const inputClass =
     "mt-1.5 min-h-10";
@@ -563,6 +566,19 @@ export function Form({
               placeholder={f.placeholder}
               disabled={busy}
             />
+          ) : f.type === "password" ? (
+            <span className="relative mt-1.5 block">
+              <input name={f.name} type={visiblePasswords[f.name] ? "text" : "password"}
+                className="min-h-10 pr-12" defaultValue={initial[f.name] ?? ""}
+                required={!f.optional} minLength={f.minLength} autoComplete={f.autoComplete}
+                disabled={busy} />
+              <button type="button" className="absolute inset-y-0 right-0 grid w-11 place-items-center rounded-lg text-stone-600 hover:bg-stone-200"
+                aria-label={`${visiblePasswords[f.name] ? "Hide" : "Show"} ${f.label || formatLabel(f.name)}`}
+                aria-pressed={Boolean(visiblePasswords[f.name])} disabled={busy}
+                onClick={() => setVisiblePasswords(previous => ({ ...previous, [f.name]: !previous[f.name] }))}>
+                {visiblePasswords[f.name] ? <EyeOff size={17} /> : <Eye size={17} />}
+              </button>
+            </span>
           ) : (
             <input
               className={inputClass}
@@ -608,7 +624,7 @@ export function Form({
 export async function mutate(method, url, body, reload) {
   const response = await api[method](url, body);
 
-  toast.success("Saved successfully");
+  toast.success(response.data?.message || "Saved successfully");
 
   await reload?.();
 

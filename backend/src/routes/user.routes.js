@@ -2,6 +2,7 @@ const express = require("express");
 const router = express.Router();
 
 const {
+    deleteUser,
     createUser,
     getAllUsers,
     getUserById,
@@ -42,4 +43,5 @@ router.patch(
     authorize("ADMIN"),
     updateUserStatus
 );
+router.delete("/:id", authenticate, authorize("ADMIN"), deleteUser);
 module.exports = router;
