@@ -110,26 +110,101 @@ Open the Vite address printed in the terminal, normally http://localhost:5173. T
 
 ## Architecture
 
+RoadFlow has three running containers. The React application runs in the user's browser. Nginx delivers its files and forwards API requests to Express. Express checks permissions and construction rules, then reads or writes MySQL.
+
+### From a user action to stored data
+
+Read the diagram from top to bottom. The boxes inside the API are modules within the same Node.js application.
+
 ```mermaid
-flowchart LR
-    Browser["Browser - React"]
-    Web["Nginx - static frontend and API proxy"]
-    API["Express API - authentication and role checks"]
-    Services["Services - chainage, revisions, progress and audit"]
-    DB[("MySQL")]
-    Browser --> Web
-    Web --> API
-    API --> Services
-    Services --> DB
+flowchart TB
+    People["Contractor / Engineer / Manager / Admin"]
+    Browser["React application in the browser<br/>Forms, stretch map, reports and audit history"]
+
+    subgraph Docker["Docker Compose"]
+        Web["web container - Nginx<br/>Serves the frontend and proxies /api requests"]
+
+        subgraph API["api container - Express / Node.js"]
+            Access["Authentication and route permissions<br/>Verify JWT, active account and allowed role"]
+            Controller["Controllers<br/>Validate input, package access, ownership and RFI state"]
+            Rules["Business services<br/>Chainage, curing, revisions and progress calculations"]
+            Storage["Sequelize models and transactions<br/>Read records, lock workflow rows and save audit events"]
+            Access --> Controller
+            Controller --> Rules
+            Rules --> Storage
+        end
+
+        DB[("db container - MySQL 8.4<br/>Users, packages, RFIs, decisions, plans and audit")]
+        Volume[("mysql-data volume<br/>Keeps database files across container restarts")]
+
+        Web -->|"API requests to api:5000"| Access
+        Storage -->|"SQL queries and transactions"| DB
+        DB --- Volume
+    end
+
+    People -->|"Use the application"| Browser
+    Browser -->|"HTTP to localhost:8080"| Web
+
+    classDef interface fill:#fef3c7,stroke:#a16207,color:#292524
+    classDef service fill:#eff6ff,stroke:#2563eb,color:#172554
+    classDef database fill:#ecfdf5,stroke:#15803d,color:#14532d
+    class Browser,Web interface
+    class Access,Controller,Rules,Storage service
+    class DB,Volume database
 ```
 
-- **Frontend:** React 19, Vite, React Router, Redux Toolkit, Tailwind CSS, and Axios. Recharts renders progress charts. Lucide provides icons, and html-to-image exports the stretch map.
-- **Backend:** Express 5 with Sequelize, MySQL, JWT authentication, bcrypt password hashing, CSV parsing, and PDFKit exports.
-- **Business rules:** Controllers validate role, ownership, membership, and workflow transitions. Services handle interval calculations, revisions, reporting, and audit entries.
-- **Persistence:** Sequelize models define tables and associations. Startup runs `sequelize.sync()`. Workflow transactions lock the package and RFI rows to coordinate competing changes.
-- **Deployment:** Docker Compose manages MySQL, the API, and Nginx with database and API health checks.
+Responses travel back through Express and Nginx to the browser. The UI then displays the result or the server's validation message. In Docker, the frontend uses the same-origin `/api` path. MySQL and Express are reached through the Compose network.
 
-React supports the interactive map and forms, while shared JavaScript keeps the client and server straightforward to maintain. MySQL provides relational constraints and transactions for inspection decisions. Sequelize centralizes relationships and database access. Docker gives reviewers a consistent runtime.
+### What each part owns
+
+| Part | Responsibility | Main source |
+|---|---|---|
+| React frontend | Collect user input, show role-specific actions, render progress and export the stretch map as PNG | [Pages](frontend/src/pages), [API client](frontend/src/api/axios.js) |
+| Nginx | Serve the production frontend, support direct page URLs, and forward API traffic | [Nginx configuration](frontend/nginx.conf) |
+| Express routes and middleware | Match endpoints, authenticate JWTs, load the current active user, and restrict roles | [App entry](backend/src/app.js), [middleware](backend/src/middleware) |
+| Controllers | Coordinate requests and enforce input, membership, ownership, and state checks | [RFI controller](backend/src/controllers/rfi.controller.js) |
+| Business services | Calculate interval coverage, enforce curing, create revisions, and derive progress from approvals | [Services](backend/src/services) |
+| Sequelize and MySQL | Persist relationships and execute transactional updates with row locks | [Models](backend/src/models/index.js), [workflow transactions](backend/src/services/rfi.service.js) |
+
+### Example - submitting an RFI
+
+1. A contractor opens a draft and selects **Submit RFI**.
+2. The frontend sends `POST /api/rfis/:id/submit` with the login token.
+3. Authentication checks the token and active account. The route requires the Contractor role.
+4. The controller opens a transaction, locks the package and RFI, and checks package membership, ownership, and Draft status.
+5. Services check chainage boundaries, minimum length, overlaps, pending revisions, lower-layer approval coverage, and curing time.
+6. On success, the server saves the Submitted state and audit entry in the transaction. On failure, the transaction rolls back and the response explains the problem.
+7. The frontend refreshes the RFI and shows its current state.
+
+For example, a request covering 10+000 to 11+000 fails if the lower layer has an approval gap from 10+500 to 10+700. That missing range comes from the server's interval calculations.
+
+### How progress reaches the dashboard
+
+```mermaid
+flowchart LR
+    Decisions["Approval decisions<br/>Approved / rejected ranges"]
+    Revocations["Revocation records"]
+    Calculate["Progress service<br/>Select valid approvals<br/>Merge overlaps and sum length"]
+    Plans["Monthly plans"]
+    Report["Report calculations<br/>Actual vs planned progress"]
+    UI["React dashboard<br/>Metrics, map and charts"]
+    PDF["PDFKit<br/>Weekly PDF download"]
+
+    Decisions --> Calculate
+    Revocations -->|"Exclude revoked coverage"| Calculate
+    Calculate --> Report
+    Plans --> Report
+    Report -->|"JSON through the API"| UI
+    Report --> PDF
+```
+
+Approvals are the source of actual progress. Monthly plans provide the target lengths. Historical reports also consider approval and revocation timestamps for the selected date.
+
+### Why this stack
+
+React supports the interactive stretch map and forms. Express keeps API logic and the frontend in JavaScript. MySQL provides relational constraints and transactions for competing engineer actions, while Sequelize centralizes relationships and database access. Docker Compose supplies a consistent runtime for reviewers.
+
+Supporting libraries include React Router and Redux Toolkit for navigation and session state, Axios for requests, Tailwind CSS for styling, Recharts for charts, bcrypt for password hashing, and JWT for authentication.
 
 ### Source layout
 
